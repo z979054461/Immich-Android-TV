@@ -35,9 +35,15 @@ class TimelineV335ContractTest {
             val asset = api.getTimeBucket(bucket.timeBucket).body()!!.toTimelineAssets().single()
             val assetUrl = server.takeRequest().requestUrl!!
             assertEquals("/api/timeline/bucket", assetUrl.encodedPath)
-            assertEquals("2026-07-01", assetUrl.queryParameter("timeBucket"))
+            assertEquals("2026-07-01T00:00:00.000Z", assetUrl.queryParameter("timeBucket"))
             assertEquals("desc", assetUrl.queryParameter("order"))
             assertEquals("timeline", assetUrl.queryParameter("visibility"))
+            val qualified = "2025-03-01T00:00:00.000Z"
+            server.enqueue(MockResponse().setBody("{}"))
+            api.getTimeBucket(qualified, withPartners = true)
+            val qualifiedUrl = server.takeRequest().requestUrl!!
+            assertEquals(qualified, qualifiedUrl.queryParameter("timeBucket"))
+            assertEquals("true", qualifiedUrl.queryParameter("withPartners"))
             assertEquals("48113", asset.duration)
             assertEquals(5.5, asset.localOffsetHours, 0.0)
         } finally {

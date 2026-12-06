@@ -13,8 +13,8 @@ android {
         applicationId "io.github.z979054461.immichtv"
         minSdkVersion 24
         targetSdkVersion 37
-        versionCode 10400
-        versionName "1.4.0-private"
+        versionCode 10401
+        versionName "1.4.1-private"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         testOptions.unitTests.includeAndroidResources = true

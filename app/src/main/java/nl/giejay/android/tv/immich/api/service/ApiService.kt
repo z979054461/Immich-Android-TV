@@ -49,7 +49,7 @@ interface ApiService {
     ): Response<List<TimeBucketSummary>>
 
     @GET("timeline/bucket")
-    suspend fun getTimeBucket(
+    suspend fun getTimeBucketByTimestamp(
         @Query("timeBucket") timeBucket: String,
         @Query("order") order: String = "desc",
         @Query("visibility") visibility: String? = "timeline",
@@ -64,4 +64,23 @@ interface ApiService {
 
     @GET("view/folder")
     suspend fun getAssetsForPath(@Query("path") path: String): Response<List<Asset>>
+}
+
+private val dateOnlyBucket = Regex("""[+-]?\d{4,6}-\d{2}-\d{2}""")
+
+/**
+ * Immich may return an index date without a timezone, but the detail query compares it to
+ * UTC midnight as a timestamptz. Send an explicit UTC offset, independent of the DB session
+ * timezone. Preserve already-qualified identifiers from other server versions verbatim.
+ */
+internal suspend fun ApiService.getTimeBucket(
+    timeBucket: String,
+    withPartners: Boolean? = null
+): Response<TimeBucketAssetsResponse> {
+    val timestamp = if (dateOnlyBucket.matches(timeBucket)) {
+        "${timeBucket}T00:00:00.000Z"
+    } else {
+        timeBucket
+    }
+    return getTimeBucketByTimestamp(timestamp, withPartners = withPartners)
 }
