@@ -6,4 +6,7 @@
     <string name="private_http_warning">При использовании HTTP любой, кто может перехватить соединение, сможет увидеть ключ API, фотографии и видео. Используйте HTTP только в доверенной частной локальной сети. Рекомендуется HTTPS. Продолжить с HTTP?</string>
     <string name="private_save_failed">Не удалось безопасно сохранить подключение. Повторите попытку.</string>
     <string name="private_disconnect">Отключиться и удалить сохранённое подключение</string>
+    <string name="enrollment_server_settings">Настройки сервера</string>
+    <string name="enrollment_server_help">Задайте адрес по умолчанию для новых пользователей. Существующие пользователи останутся на своих серверах.</string>
+    <string name="enrollment_server_current">Сервер: %1$s</string>
 </resources>
