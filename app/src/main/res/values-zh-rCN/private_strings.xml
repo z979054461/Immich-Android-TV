@@ -6,4 +6,7 @@
     <string name="private_http_warning">HTTP 可能让能截获网络流量的人看到 API 密钥、照片和视频。仅在可信的家庭局域网使用，推荐 HTTPS。仍要使用 HTTP 吗？</string>
     <string name="private_save_failed">无法安全保存连接，请重试。如果电视安全存储不可用，应用不会明文保存密钥。</string>
     <string name="private_disconnect">断开连接并移除保存的密钥</string>
+    <string name="enrollment_server_settings">服务器设置</string>
+    <string name="enrollment_server_help">设置新用户使用的地址，不影响已有用户。</string>
+    <string name="enrollment_server_current">服务器：%1$s</string>
 </resources>

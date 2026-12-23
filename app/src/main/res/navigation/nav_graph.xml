@@ -137,6 +137,11 @@
         android:label="Profiles" />
 
     <fragment
+        android:id="@+id/serverSettingsFragment"
+        android:name="nl.giejay.android.tv.immich.auth.ServerSettingsFragment"
+        android:label="@string/enrollment_server_settings" />
+
+    <fragment
         android:id="@+id/authFragment"
         android:name="nl.giejay.android.tv.immich.auth.AuthFragmentStep2"
         android:label="Authentication">

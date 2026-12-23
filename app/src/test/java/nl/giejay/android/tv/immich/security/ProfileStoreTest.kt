@@ -37,6 +37,45 @@ class ProfileStoreTest {
 
     private fun row() = JSONArray(prefs.getString("profiles_v1", "[]")).getJSONObject(0)
 
+    @Test fun `legacy single server is reused and persists after deleting every profile`() {
+        seed()
+        val working = workingStore()
+        assertEquals("https://photos.example", working.enrollmentServer())
+        val id = working.addUsingEnrollmentServer("New user", "https://photos.example", "key-two", "4321")
+        working.remove("synthetic-id")
+        working.remove(id)
+        assertEquals("https://photos.example", workingStore().enrollmentServer())
+    }
+
+    @Test fun `changing default never rewrites existing endpoints or encrypted keys`() {
+        seed(key = "synthetic-ciphertext")
+        val working = workingStore()
+        val original = row().toString()
+        working.setEnrollmentServer("https://other.example/photos/api/")
+        assertEquals("https://other.example/photos", working.enrollmentServer())
+        assertEquals(original, row().toString())
+        assertThrows(IllegalArgumentException::class.java) {
+            working.addUsingEnrollmentServer("Stale form", "https://photos.example", "key", "4321")
+        }
+        assertEquals(1, working.profiles().size)
+        val id = working.addUsingEnrollmentServer("New user", "https://other.example/photos", "key", "4321")
+        assertEquals("https://other.example/photos",
+            working.unlock(id, "4321", now = 1000, elapsed = 1000)?.hostName)
+        assertEquals("https://photos.example",
+            working.unlock("synthetic-id", "123456", now = 1000, elapsed = 1000)?.hostName)
+    }
+
+    @Test fun `multiple legacy servers need an explicit default`() {
+        seed()
+        val working = workingStore()
+        working.add("Different server", "https://other.example", "key", "4321")
+        assertNull(working.enrollmentServer())
+        assertThrows(IllegalArgumentException::class.java) {
+            working.setEnrollmentServer("https://user:secret@other.example")
+        }
+        assertNull(working.enrollmentServer())
+    }
+
     @Test fun `new enrollment accepts four digits and rejects every legacy length`() {
         val working = workingStore()
         for (pin in listOf("123", "12345", "123456", "123456789012", "１２３４")) {

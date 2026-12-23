@@ -94,7 +94,18 @@ class ProfileFragment : Fragment() {
             setPadding(dp(20), dp(12), dp(20), dp(12))
             background = context.getDrawable(R.drawable.tv_menu_focus)
             isEnabled = profiles.size < 12
-            setOnClickListener { findNavController().navigate(R.id.authFragment) }
+            setOnClickListener {
+                val server = runCatching { PreferenceManager.profiles.enrollmentServer() }.getOrNull()
+                findNavController().navigate(if (server == null) R.id.serverSettingsFragment else R.id.authFragment)
+            }
+        })
+        form.addView(Button(context).apply {
+            setText(R.string.enrollment_server_settings)
+            isAllCaps = false
+            textSize = 18f
+            setPadding(dp(20), dp(12), dp(20), dp(12))
+            background = context.getDrawable(R.drawable.tv_menu_focus)
+            setOnClickListener { findNavController().navigate(R.id.serverSettingsFragment) }
         })
         form.addView(TextView(context).apply {
             setText(R.string.profiles_recovery)

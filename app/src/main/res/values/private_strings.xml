@@ -6,4 +6,7 @@
     <string name="private_http_warning">HTTP exposes your API key, photos, and videos to anyone who can intercept the connection. Use it only on a trusted private LAN. HTTPS is recommended. Continue with HTTP?</string>
     <string name="private_save_failed">Could not save the connection securely. Please try again.</string>
     <string name="private_disconnect">Disconnect and remove the saved connection</string>
+    <string name="enrollment_server_settings">Server settings</string>
+    <string name="enrollment_server_help">Set the default address for new users. Existing users stay on their own server.</string>
+    <string name="enrollment_server_current">Server: %1$s</string>
 </resources>

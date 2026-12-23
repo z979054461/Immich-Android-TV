@@ -58,6 +58,37 @@ class ProfileStore internal constructor(
         write(rows)
     }
 
+    // This default is for enrollment only. An existing profile never sends its key
+    // to a different origin when the device's default server changes.
+    @Synchronized fun enrollmentServer(): String? {
+        prefs.getString("enrollment_server_v1", null)?.let { saved ->
+            return runCatching { ServerPolicy.normalizeServer(saved) }.getOrNull()
+        }
+        val rows = read()
+        val servers = (0 until rows.length()).map { i ->
+            runCatching { ServerPolicy.normalizeServer(rows.getJSONObject(i).getString("host")) }.getOrNull()
+        }
+        if (servers.any { it == null }) return null
+        return servers.distinct().singleOrNull()
+    }
+
+    @Synchronized fun setEnrollmentServer(host: String) {
+        val server = ServerPolicy.normalizeServer(host)
+        val previous = prefs.getString("enrollment_server_v1", null)
+        if (!runCatching { prefs.edit().putString("enrollment_server_v1", server).commit() }.getOrDefault(false)) {
+            runCatching { prefs.edit().putString("enrollment_server_v1", previous).commit() }
+            error("Secure storage unavailable")
+        }
+    }
+
+    @Synchronized fun addUsingEnrollmentServer(name: String, shownServer: String, key: String, pin: String): String {
+        require(enrollmentServer() == shownServer) { "The enrollment server changed" }
+        // Persist an inferred legacy default before the first added profile, so it
+        // survives later profile removals and no user has to retype the address.
+        if (!prefs.contains("enrollment_server_v1")) setEnrollmentServer(shownServer)
+        return add(name, shownServer, key, pin)
+    }
+
     @Synchronized fun add(name: String, host: String, key: String, pin: String): String {
         require(name.trim().length in 1..40 && PinHasher.valid(pin) && ServerPolicy.isValidApiKey(key))
         val server = ServerPolicy.normalizeServer(host)
