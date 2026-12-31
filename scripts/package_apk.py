@@ -32,31 +32,38 @@ def pinned_digest():
     return pins[0]
 
 
+def unsigned_env():
+    # Verifiers and fallback builds must not inherit even partially configured secrets.
+    return {k: v for k, v in os.environ.items() if k not in REQUIRED + LEGACY}
+
+
 def tool(*args, env=None):
     # Do not log commands, aliases or diagnostics containing signing metadata.
-    result = subprocess.run(args, env=env, capture_output=True, text=True, errors="replace")
+    result = subprocess.run(args, env=unsigned_env() if env is None else env,
+                            capture_output=True, text=True, errors="replace")
     if result.returncode:
         raise ValueError(f"{Path(args[0]).name} failed. Check signing inputs and APK integrity.")
     return result.stdout
 
 
 def sign(apksigner, source, target, mode, expected, work):
-    env = os.environ.copy()
+    # Unpack variable names, never password values, for apksigner's env: arguments.
     if mode == "explicit":
-        alias = env["KEY_ALIAS"]
-        encoded = env["KEYSTORE_BASE64"]
-        store_pass, key_pass = "KEYSTORE_PASSWORD", "KEY_PASSWORD"
+        blob_var, store_var, alias_var, key_var = REQUIRED
+        alias = os.environ[alias_var]
+    elif mode == "legacy":
+        blob_var, store_var, key_var, _ = LEGACY
     else:
-        encoded = env["RELEASE_KEYSTORE_BASE64"]
-        store_pass, key_pass = "RELEASE_KEYSTORE_PASSWORD", "RELEASE_KEY_PASSWORD"
-    configured = re.sub(r"[:\s]", "", env.get("RELEASE_CERT_SHA256", "")).lower()
+        raise ValueError("Unknown signing mode")
+    encoded = os.environ[blob_var]
+    configured = re.sub(r"[:\s]", "", os.environ.get("RELEASE_CERT_SHA256", "")).lower()
     if configured and configured != expected:
         raise ValueError("Configured certificate differs from the in-app updater pin")
     keystore = work / "release.keystore"
     keystore.write_bytes(base64.b64decode("".join(encoded.split()), validate=True))
     keystore.chmod(0o600)
-    for key in ("KEYSTORE_BASE64", "RELEASE_KEYSTORE_BASE64"):
-        env.pop(key, None)
+    env = unsigned_env()
+    env.update({name: os.environ[name] for name in (store_var, key_var)})
     if mode == "legacy":
         alias_file = work / "alias"
         env["RELEASE_CERT_SHA256"] = expected
@@ -64,7 +71,7 @@ def sign(apksigner, source, target, mode, expected, work):
         alias = alias_file.read_text("utf-8")
 
     tool(apksigner, "sign", "--ks", keystore, "--ks-key-alias", alias,
-         "--ks-pass", "env:" + store_pass, "--key-pass", "env:" + key_pass,
+         "--ks-pass", "env:" + store_var, "--key-pass", "env:" + key_var,
          "--v4-signing-enabled", "false", "--out", target, source, env=env)
 
 

@@ -1,6 +1,8 @@
 """Exercise the version, signer and fallback contracts without any signing key or SDK."""
 from contextlib import redirect_stdout
+import base64
 import io
+import secrets
 import hashlib
 import os
 from pathlib import Path
@@ -76,6 +78,32 @@ class PackageTest(unittest.TestCase):
                                  f"{hashlib.sha256(data).hexdigest()}  {filename}\n")
             finally:
                 os.chdir(before)
+
+    def test_signer_uses_env_references_and_verifier_inherits_no_secrets(self):
+        for mode in ("explicit", "legacy"):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as tmp:
+                work = Path(tmp)
+                values = {k: secrets.token_hex(16) for k in apk.REQUIRED + apk.LEGACY}
+                values["RELEASE_CERT_SHA256"] = "a" * 64
+                values["KEY_ALIAS"] = "sample"
+                encoded = base64.b64encode(b"fixture").decode()
+                values["KEYSTORE_BASE64"] = values["RELEASE_KEYSTORE_BASE64"] = encoded
+                prefix = "RELEASE_" if mode == "legacy" else ""
+                names = {prefix + "KEYSTORE_PASSWORD", prefix + "KEY_PASSWORD"}
+                (work / "alias").write_text("sample", encoding="utf-8")
+                with patch.object(os, "environ", values), patch.object(apk.subprocess, "run") as run:
+                    run.return_value.returncode = 0
+                    apk.sign("apksigner", work / "input", work / "out", mode, "a" * 64, work)
+                    cmd = run.call_args.args[0]
+                    self.assertEqual(cmd[cmd.index("--ks-pass") + 1], "env:" + prefix + "KEYSTORE_PASSWORD")
+                    self.assertEqual(cmd[cmd.index("--key-pass") + 1], "env:" + prefix + "KEY_PASSWORD")
+                    for call in run.call_args_list:
+                        args, env = call.args[0], call.kwargs["env"]
+                        self.assertFalse(any(values[k] in str(args) for k in names))
+                        self.assertNotIn(encoded, env.values())
+                        self.assertEqual(set(env) - {"RELEASE_CERT_SHA256"}, names)
+                    apk.tool("apksigner", "verify", "sample.apk")
+                    self.assertFalse(set(run.call_args.kwargs["env"]) & set(values))
 
     def test_invalid_signing_material_fails_closed(self):
         with tempfile.TemporaryDirectory() as tmp:

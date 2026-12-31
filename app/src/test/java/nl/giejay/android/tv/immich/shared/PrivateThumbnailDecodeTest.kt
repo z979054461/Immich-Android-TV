@@ -63,7 +63,7 @@ class PrivateThumbnailDecodeTest {
     }
 
     @After fun cleanup() {
-        Glide.with(controller.get()).clear(image)
+        Glide.with(image).clear(image)
         PreferenceManager.lock()
         controller.pause().stop().destroy()
         server.shutdown()
@@ -75,7 +75,7 @@ class PrivateThumbnailDecodeTest {
 
     private fun bindAndDecode(): Boolean {
         val completed = AtomicReference<Boolean?>()
-        Glide.with(controller.get())
+        Glide.with(image)
             .load(PrivateThumbnails.model(url))
             .override(8, 8)
             .listener(PrivateThumbnails.guard())
@@ -104,7 +104,7 @@ class PrivateThumbnailDecodeTest {
         assertTrue(bindAndDecode())
         assertTrue(image.drawable is BitmapDrawable)
         assertEquals(Color.rgb(10, 180, 50), (image.drawable as BitmapDrawable).bitmap.getPixel(0, 0))
-        Glide.with(controller.get()).clear(image)
+        Glide.with(image).clear(image)
         assertTrue(bindAndDecode())
         assertTrue(image.drawable is BitmapDrawable)
         assertEquals(1, server.requestCount)
@@ -119,7 +119,7 @@ class PrivateThumbnailDecodeTest {
         assertTrue(bindAndDecode())
         assertTrue(image.drawable is BitmapDrawable)
         assertEquals(2, server.requestCount)
-        Glide.with(controller.get()).clear(image)
+        Glide.with(image).clear(image)
         assertTrue(bindAndDecode())
         assertEquals(2, server.requestCount)
     }

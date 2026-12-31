@@ -123,7 +123,7 @@ class ManualUpdateDialogTest {
         val operation: () -> UpdateInstaller.PreparedUpdate = { prepared }
         val completion: (UpdateInstaller.PreparedUpdate) -> Unit = { completed = true }
         val work = ManualUpdateDialog::class.java.getDeclaredMethod("work", Int::class.javaPrimitiveType,
-            kotlin.jvm.functions.Function0::class.java, kotlin.jvm.functions.Function1::class.java)
+            kotlin.Function0::class.java, kotlin.Function1::class.java)
         work.isAccessible = true
         work.invoke(owner, R.string.update_verifying, operation, completion)
         queue.drain() // Worker has finished, but delivery remains queued before the dismiss message.
