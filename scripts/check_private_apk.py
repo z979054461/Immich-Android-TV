@@ -11,6 +11,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from zipfile import ZipFile
 
+from app_version import GRADLE, read_version
 from check_apksig_dex import inspect_apksig_dex
 
 
@@ -85,6 +86,12 @@ def main():
                         help='Optional build-output manifest, checked only for consistency')
     args = parser.parse_args()
     actual = inspect_manifest(args.apk_manifest)
+    version, code = read_version(GRADLE.read_text(encoding="utf-8"))
+    manifest = ET.parse(args.apk_manifest).getroot()
+    namespace = "{http://schemas.android.com/apk/res/android}"
+    require(manifest.get(namespace + "versionName") == version and
+            manifest.get(namespace + "versionCode") == str(code),
+            "Release APK version differs from the Gradle and updater version")
     if args.merged_manifest:
         require(actual == inspect_manifest(args.merged_manifest),
                 'APK manifest differs from merged manifest privacy fields/permissions')

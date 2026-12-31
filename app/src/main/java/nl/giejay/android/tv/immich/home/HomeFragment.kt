@@ -2,7 +2,6 @@ package nl.giejay.android.tv.immich.home
 
 import android.os.Bundle
 import android.view.View
-import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
 import androidx.leanback.app.BrowseSupportFragment
 import androidx.leanback.widget.ArrayObjectAdapter
@@ -136,7 +135,7 @@ class HomeFragment : BrowseSupportFragment() {
             Header(ImmichApplication.appContext!!.getString(R.string.timeline)) { TimelineFragment() },
             Header(ImmichApplication.appContext!!.getString(R.string.albums)) {
                 AlbumFragment().apply {
-                    arguments = bundleOf("selectionMode" to false)
+                    arguments = Bundle().apply { putBoolean("selectionMode", false) }
                 }
             },
             Header(ImmichApplication.appContext!!.getString(R.string.photos)) { AllAssetFragment() },

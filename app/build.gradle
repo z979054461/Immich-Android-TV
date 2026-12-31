@@ -7,34 +7,40 @@ plugins {
     alias libs.plugins.google.devtools.ksp
 }
 
+// CI signs the audited APK separately. Keep optional local signing entirely opt-in.
+def localStore = System.getenv("RELEASE_KEYSTORE_PATH")
+configurations.create("mockitoAgent") { transitive = false }
+
 android {
     compileSdk = 37
     defaultConfig {
-        applicationId "io.github.z979054461.immichtv"
-        minSdkVersion 24
-        targetSdkVersion 37
-        versionCode 10402
-        versionName "1.4.2-private"
+        applicationId = "io.github.z979054461.immichtv"
+        minSdk = 24
+        targetSdk = 37
+        versionCode = 10402
+        versionName = "1.4.2-private"
 
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testOptions.unitTests.includeAndroidResources = true
     }
 
-    signingConfigs {
-        release {
-            storeFile file(System.getenv("RELEASE_KEYSTORE_PATH") ?: "keystore")
-            storePassword System.getenv("RELEASE_KEYSTORE_PASSWORD") ?: "dummy"
-            keyAlias System.getenv("RELEASE_KEY_ALIAS") ?: "immich"
-            keyPassword System.getenv("RELEASE_KEY_PASSWORD") ?: "dummy"
+    if (localStore) {
+        signingConfigs {
+            release {
+                storeFile = file(localStore)
+                storePassword = System.getenv("RELEASE_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword = System.getenv("RELEASE_KEY_PASSWORD")
+            }
         }
     }
 
     buildTypes {
         release {
-            minifyEnabled true
-            shrinkResources true
+            minifyEnabled = true
+            shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            if (System.getenv("RELEASE_KEYSTORE_PATH")) signingConfig signingConfigs.release
+            if (localStore) signingConfig = signingConfigs.release
         }
     }
 
@@ -51,19 +57,20 @@ android {
 
     compileOptions {
         // Desugaring enables using Java 8 APIs like java.time in a backwards compatible manner.
-        coreLibraryDesugaringEnabled true
+        coreLibraryDesugaringEnabled = true
         // Exoplayer requires targeting Java 8
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 
-    namespace 'nl.giejay.android.tv.immich'
+    namespace = 'nl.giejay.android.tv.immich'
 }
 
 androidComponents {
     onVariants(selector().all()) { variant ->
         variant.outputs.forEach { output ->
-            output.outputFileName.set("ImmichTV-Private-${output.versionName.get()}.apk")
+            def kind = variant.buildType == "release" && !localStore ? "release-unsigned" : variant.buildType
+            output.outputFileName.set("ImmichTV-${output.versionName.get()}-${output.versionCode.get()}-${kind}.apk")
         }
     }
 }
@@ -79,7 +86,7 @@ dependencies {
     // Cryptographic APK content verification; never trust archive certificate metadata alone.
     implementation "com.android.tools.build:apksig:9.2.1"
     implementation libs.kotlin.reflect
-    implementation project(path: ':mediaslider:mediaslider')
+    implementation project(':mediaslider:mediaslider')
     coreLibraryDesugaring libs.desugar.jdk.libs
 
     // AndroidX libraries
@@ -125,7 +132,6 @@ dependencies {
     // Testing libraries
     testImplementation libs.junit
     testImplementation "com.squareup.okhttp3:mockwebserver:4.12.0"
-    testImplementation libs.core.testing
     testImplementation libs.androidx.core
     testImplementation libs.androidx.rules
     testImplementation libs.androidx.runner
@@ -134,9 +140,25 @@ dependencies {
     testImplementation libs.truth
     testImplementation libs.kotlinx.coroutines.test
     testImplementation libs.mockito.core
-    testImplementation libs.mockito.inline
+    mockitoAgent libs.mockito.core
     testImplementation libs.mockito.kotlin
     testImplementation libs.robolectric
 
 
+}
+
+// Mockito 5 uses inline mocks. Load instrumentation explicitly on JDK 21+.
+tasks.withType(Test).configureEach {
+    // Keep Robolectric native files and APK copies in the per-task build directory.
+    systemProperty "java.io.tmpdir", temporaryDir.absolutePath
+    def agent = configurations.mockitoAgent
+    jvmArgumentProviders.add({ ["-javaagent:" + agent.singleFile, "-Xshare:off"] } as CommandLineArgumentProvider)
+    def fixture = System.getenv("IMMICH_UPDATE_TEST_APK")
+    if (fixture) {
+        inputs.file(fixture).withPropertyName("updateFixture").withPathSensitivity(PathSensitivity.NONE)
+    } else {
+        // A cached success must not hide an absent signing regression fixture.
+        outputs.upToDateWhen { false }
+        outputs.doNotCacheIf("Missing update fixture") { true }
+    }
 }

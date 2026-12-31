@@ -88,14 +88,14 @@ object PreferenceManager {
         profiles = ProfileStore(context.getSharedPreferences("private_profiles", Context.MODE_PRIVATE))
         PrivateThumbnails.init(context, thumbnailCacheCapacity())
         lock()
-        subclasses(Pref::class).filter { it.objectInstance != null }.forEach { pref ->
-            val prefInstance = pref.objectInstance!! as Pref<Any, *, *>
+        subclasses(Pref::class).mapNotNull { it.objectInstance }.forEach { prefInstance ->
             liveSharedPreferences.subscribeTyped(prefInstance) { typeValue ->
                 liveContext[prefInstance.key()] = typeValue
             }
         }
     }
 
+    // Each key maps to its decoded T in liveContext; the two connection keys always hold strings.
     @Suppress("UNCHECKED_CAST")
     fun <T> get(key: Pref<T, *, *>): T {
         if (key.key() == API_KEY.key()) return activeConnection.apiKey as T

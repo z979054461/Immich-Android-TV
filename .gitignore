@@ -30,3 +30,14 @@ app/src/main/res/values/strings_other.xml
 
 __pycache__/
 *.pyc
+**/build/
+.kotlin/
+*.p12
+*.pfx
+*.idsig
+/deliverables/
+*.pem
+*.key
+keystore.properties
+hs_err_pid*.log
+replay_pid*.log

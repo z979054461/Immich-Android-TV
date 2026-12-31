@@ -12,6 +12,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.view.inputmethod.EditorInfoCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.Lifecycle
@@ -63,7 +64,7 @@ class AuthFragmentStep2 : Fragment() {
             setSingleLine(true)
             // Never show or prefill the stored key, including when changing servers.
             hint = getString(R.string.enter_api_key)
-            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfoCompat.IME_FLAG_NO_PERSONALIZED_LEARNING
             isSaveEnabled = false
             if (android.os.Build.VERSION.SDK_INT >= 26) importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
         }
@@ -75,7 +76,7 @@ class AuthFragmentStep2 : Fragment() {
             inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
             isSaveEnabled = false
             setSingleLine(true)
-            imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            imeOptions = EditorInfoCompat.IME_FLAG_NO_PERSONALIZED_LEARNING
             if (android.os.Build.VERSION.SDK_INT >= 26) importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
         }
         pinInput = pinField()

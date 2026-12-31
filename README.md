@@ -4,7 +4,9 @@
 
 [下载 1.4.0 APK 与对应源码](https://github.com/z979054461/Immich-Android-TV/releases/tag/v1.4.0-private) · [更新记录](RELEASE_NOTES.md)
 
-当前版本为 1.4.0。
+上方链接指向已发布的 1.4.0。当前分支的版本由 `app/build.gradle` 确定。
+
+[云端构建、签名 Secrets 与发布流程](docs/BUILDING.md) · [Android checks](https://github.com/z979054461/Immich-Android-TV/actions/workflows/android.yml) · [Android release](https://github.com/z979054461/Immich-Android-TV/actions/workflows/release.yml)
 
 ## 功能
 

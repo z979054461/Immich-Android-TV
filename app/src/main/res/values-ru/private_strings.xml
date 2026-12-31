@@ -7,6 +7,6 @@
     <string name="private_save_failed">Не удалось безопасно сохранить подключение. Повторите попытку.</string>
     <string name="private_disconnect">Отключиться и удалить сохранённое подключение</string>
     <string name="enrollment_server_settings">Настройки сервера</string>
-    <string name="enrollment_server_help">Задайте адрес по умолчанию для новых пользователей. Существующие пользователи останутся на своих серверах.</string>
+    <string name="enrollment_server_help">Укажите адрес по умолчанию для новых пользователей. У существующих пользователей сервер не изменится.</string>
     <string name="enrollment_server_current">Сервер: %1$s</string>
 </resources>

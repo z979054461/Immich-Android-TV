@@ -1,11 +1,9 @@
 package nl.giejay.mediaslider.view
 
-import android.annotation.SuppressLint
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.KeyEvent
@@ -13,11 +11,14 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.Toast
+import androidx.annotation.OptIn
 import androidx.constraintlayout.widget.ConstraintLayout
+import androidx.core.net.toUri
 import androidx.core.view.children
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.DataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
@@ -47,6 +48,7 @@ import java.lang.reflect.Field
  * Pager + metadata shell for the media slider. Timeline/memories chrome is provided
  * via pluggable view/controller/key plugins.
  */
+@OptIn(UnstableApi::class)
 open class MediaSliderView(context: Context) : ConstraintLayout(context) {
     // view elements
     protected val mainHandler = Handler(Looper.getMainLooper())
@@ -74,7 +76,9 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
 
     // internal
     protected val controller: MediaSliderController
-    private var defaultExoFactory: DataSource.Factory = DataSource.Factory { throw IllegalStateException("A private media source must be configured") }
+    private var defaultExoFactory = DataSource.Factory {
+        throw IllegalStateException("A private media source must be configured")
+    }
     private var pagerAdapter: ScreenSlidePagerAdapter? = null
     private var loading = false
     private val ioScope = CoroutineScope(Job() + Dispatchers.IO)
@@ -308,9 +312,9 @@ open class MediaSliderView(context: Context) : ConstraintLayout(context) {
 
 
     companion object {
-        @SuppressLint("UnsafeOptInUsageError")
+        @OptIn(UnstableApi::class)
         fun prepareMedia(mediaUrl: String, player: ExoPlayer, factory: DataSource.Factory) {
-            val mediaUri = Uri.parse(mediaUrl)
+            val mediaUri = mediaUrl.toUri()
             val mediaItem = MediaItem.fromUri(mediaUri)
             val mediaSource = ProgressiveMediaSource.Factory(factory).createMediaSource(mediaItem)
             player.setMediaSource(mediaSource, 0L)

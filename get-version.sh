@@ -1,7 +1,4 @@
-#!/bin/bash
-# Retrieves the versionName from app/build.gradle
-
-gradle_file="app/build.gradle"
-
-version=$(grep -m 1 'versionName' "$gradle_file" | sed -E 's/.*versionName[[:space:]]+"([^"]+)".*/\1/')
-echo "$version"
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+exec python3 scripts/app_version.py

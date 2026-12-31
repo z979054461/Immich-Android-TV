@@ -1,6 +1,5 @@
 package nl.giejay.mediaslider.view
 
-import android.annotation.TargetApi
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -10,12 +9,9 @@ import android.graphics.PointF
 import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.net.Uri
-import android.os.Build.VERSION
-import android.os.Build.VERSION_CODES
 import android.os.Bundle
 import android.os.Parcelable
 import android.util.AttributeSet
-import android.util.Log
 import android.view.GestureDetector
 import android.view.GestureDetector.SimpleOnGestureListener
 import android.view.MotionEvent
@@ -26,6 +22,7 @@ import android.view.animation.AccelerateDecelerateInterpolator
 import android.widget.OverScroller
 import android.widget.Scroller
 import androidx.appcompat.widget.AppCompatImageView
+import androidx.core.os.BundleCompat
 import com.zeuskartik.mediaslider.R
 import nl.giejay.mediaslider.config.MediaSliderConfiguration
 import nl.giejay.mediaslider.model.SliderItemViewHolder
@@ -151,14 +148,12 @@ class TouchImageView @JvmOverloads constructor(context: Context, attrs: Attribut
 
         val attributes = context.theme.obtainStyledAttributes(attrs, R.styleable.TouchImageView, defStyleAttr, 0)
         try {
-            if (attributes != null && !isInEditMode) {
+            if (!isInEditMode) {
                 isZoomEnabled = attributes.getBoolean(R.styleable.TouchImageView_zoom_enabled, true)
             }
         } finally {
             // release the TypedArray so that it can be reused.
-            if (attributes != null) {
-                attributes.recycle()
-            }
+            attributes.recycle()
         }
     }
 
@@ -290,13 +285,13 @@ class TouchImageView @JvmOverloads constructor(context: Context, attrs: Attribut
             prevViewHeight = bundle.getInt("viewHeight")
             prevViewWidth = bundle.getInt("viewWidth")
             imageRenderedAtLeastOnce = bundle.getBoolean("imageRendered")
-            viewSizeChangeFixedPixel = bundle.getSerializable("viewSizeChangeFixedPixel") as FixedPixel?
-            orientationChangeFixedPixel = bundle.getSerializable("orientationChangeFixedPixel") as FixedPixel?
+            viewSizeChangeFixedPixel = BundleCompat.getSerializable(bundle, "viewSizeChangeFixedPixel", FixedPixel::class.java)
+            orientationChangeFixedPixel = BundleCompat.getSerializable(bundle, "orientationChangeFixedPixel", FixedPixel::class.java)
             val oldOrientation = bundle.getInt("orientation")
             if (orientation != oldOrientation) {
                 orientationJustChanged = true
             }
-            super.onRestoreInstanceState(bundle.getParcelable("instanceState"))
+            super.onRestoreInstanceState(BundleCompat.getParcelable(bundle, "instanceState", Parcelable::class.java))
             return
         }
 
@@ -370,10 +365,10 @@ class TouchImageView @JvmOverloads constructor(context: Context, attrs: Attribut
             userSpecifiedMinScale = min
             if (min == AUTOMATIC_MIN_ZOOM) {
                 if (mScaleType == ScaleType.CENTER || mScaleType == ScaleType.CENTER_CROP) {
-                    val drawable = drawable
-                    val drawableWidth = drawable!!.intrinsicWidth
-                    val drawableHeight = drawable.intrinsicHeight
-                    if (drawable != null && drawableWidth > 0 && drawableHeight > 0) {
+                    val image = drawable
+                    val drawableWidth = image?.intrinsicWidth ?: 0
+                    val drawableHeight = image?.intrinsicHeight ?: 0
+                    if (drawableWidth > 0 && drawableHeight > 0) {
                         val widthRatio = viewWidth.toFloat() / drawableWidth
                         val heightRatio = viewHeight.toFloat() / drawableHeight
                         minScale = if (mScaleType == ScaleType.CENTER) {
@@ -911,7 +906,7 @@ class TouchImageView @JvmOverloads constructor(context: Context, attrs: Attribut
                 fling!!.cancelFling()
             }
             fling = Fling(velocityX.toInt(), velocityY.toInt())
-            compatPostOnAnimation(fling!!)
+            postOnAnimation(fling!!)
             return super.onFling(e1, e2, velocityX, velocityY)
         }
 
@@ -924,7 +919,7 @@ class TouchImageView @JvmOverloads constructor(context: Context, attrs: Attribut
                 if (state == State.NONE) {
                     val targetZoom = if ((currentZoom == minScale)) maxScale else minScale
                     val doubleTap = DoubleTapZoom(targetZoom, e.x, e.y, false)
-                    compatPostOnAnimation(doubleTap)
+                    postOnAnimation(doubleTap)
                     consumed = true
                 }
             }
@@ -1047,7 +1042,7 @@ class TouchImageView @JvmOverloads constructor(context: Context, attrs: Attribut
 
             if (animateToZoomBoundary) {
                 val doubleTap = DoubleTapZoom(targetZoom, (viewWidth / 2).toFloat(), (viewHeight / 2).toFloat(), true)
-                compatPostOnAnimation(doubleTap)
+                postOnAnimation(doubleTap)
             }
         }
     }
@@ -1136,7 +1131,7 @@ class TouchImageView @JvmOverloads constructor(context: Context, attrs: Attribut
                 //
                 // We haven't finished zooming
                 //
-                compatPostOnAnimation(this)
+                postOnAnimation(this)
             } else {
                 //
                 // Finished zooming
@@ -1304,12 +1299,11 @@ class TouchImageView @JvmOverloads constructor(context: Context, attrs: Attribut
                 matrix!!.postTranslate(transX.toFloat(), transY.toFloat())
                 fixTrans()
                 imageMatrix = matrix
-                compatPostOnAnimation(this)
+                postOnAnimation(this)
             }
         }
     }
 
-    @TargetApi(VERSION_CODES.GINGERBREAD)
     private inner class CompatScroller(context: Context?) {
         var scroller: Scroller? = null
         var overScroller: OverScroller = OverScroller(context)
@@ -1337,22 +1331,7 @@ class TouchImageView @JvmOverloads constructor(context: Context, attrs: Attribut
             get() = overScroller.currY
     }
 
-    @TargetApi(VERSION_CODES.JELLY_BEAN)
-    private fun compatPostOnAnimation(runnable: Runnable) {
-        if (VERSION.SDK_INT >= VERSION_CODES.JELLY_BEAN) {
-            postOnAnimation(runnable)
-        } else {
-            postDelayed(runnable, (1000 / 60).toLong())
-        }
-    }
-
     private inner class ZoomVariables(var scale: Float, var focusX: Float, var focusY: Float, var scaleType: ScaleType?)
-
-    private fun printMatrixInfo() {
-        val n = FloatArray(9)
-        matrix!!.getValues(n)
-        Log.d(DEBUG, "Scale: " + n[Matrix.MSCALE_X] + " TransX: " + n[Matrix.MTRANS_X] + " TransY: " + n[Matrix.MTRANS_Y])
-    }
 
     private fun getAspectRatio() : Float {
         return imageWidth / imageHeight
@@ -1523,8 +1502,6 @@ class TouchImageView @JvmOverloads constructor(context: Context, attrs: Attribut
     }
 
     companion object {
-        private const val DEBUG = "DEBUG"
-
         //
         // SuperMin and SuperMax multipliers. Determine how much the image can be
         // zoomed below or above the zoom boundaries, before animating back to the

@@ -52,8 +52,11 @@ open class CardPresenter(context: Context, style: Int = R.style.DefaultCardTheme
                     .into(cardView.mainImageView!!)
             } else {
                 cardView.mainImageView!!.scaleType = ImageView.ScaleType.CENTER_INSIDE
-                val resourceId = context.resources.getIdentifier(it, "drawable",
-                    context.packageName);
+                val resourceId = when (it) {
+                    "folder" -> R.drawable.folder
+                    "folder_up" -> R.drawable.folder_up
+                    else -> 0
+                }
                 cardView.mainImageView!!.setImageResource(resourceId)
             }
 //                .addListener(object : RequestListener<Bitmap> {

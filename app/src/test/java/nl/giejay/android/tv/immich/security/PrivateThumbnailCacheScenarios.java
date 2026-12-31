@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -74,7 +75,22 @@ public final class PrivateThumbnailCacheScenarios {
         final PrivateThumbnailCache cache;
         Fixture() throws IOException { this(8192, 1024, stage -> {}); }
         Fixture(long capacity, int max, PrivateThumbnailCache.Hooks hooks) throws IOException {
-            cache = new PrivateThumbnailCache(directory, cleanup, capacity, max, hooks);
+            cache = new PrivateThumbnailCache(directory, cleanup, capacity, max, platformHooks(hooks));
+        }
+        private static PrivateThumbnailCache.Hooks platformHooks(PrivateThumbnailCache.Hooks hooks) {
+            if (File.separatorChar != '\\') return hooks;
+            // File.renameTo on Windows refuses existing targets. Match Android's atomic
+            // same-directory replacement without deleting the destination first.
+            return new PrivateThumbnailCache.Hooks() {
+                @Override public void at(PrivateThumbnailCache.Stage stage) throws IOException {
+                    hooks.at(stage);
+                }
+                @Override public boolean atomicReplace(File source, File target) throws IOException {
+                    Files.move(source.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE,
+                            StandardCopyOption.REPLACE_EXISTING);
+                    return true;
+                }
+            };
         }
         PrivateThumbnailCache.Session session() { return session(PROFILE); }
         PrivateThumbnailCache.Session session(UUID profile) {

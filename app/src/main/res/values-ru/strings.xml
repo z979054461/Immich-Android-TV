@@ -39,7 +39,7 @@
     <string name="default_home_screen_channel_description">Пример канала домашнего экрана по умолчанию</string>
 
     <!-- Content types -->
-    <string name="content_type_season_episode">Сезон %s Серия %s</string>
+    <string name="content_type_season_episode">Сезон %1$s Серия %2$s</string>
     <string name="content_type_movie">Фильм</string>
     <string name="content_type_clip">Клип</string>
 

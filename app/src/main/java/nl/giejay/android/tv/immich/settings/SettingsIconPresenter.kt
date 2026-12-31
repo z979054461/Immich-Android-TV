@@ -5,7 +5,6 @@ import android.view.View
 import androidx.leanback.widget.ImageCardView
 import com.bumptech.glide.Glide
 import nl.giejay.android.tv.immich.R
-import nl.giejay.android.tv.immich.card.Card
 import nl.giejay.android.tv.immich.card.CardPresenter
 import nl.giejay.android.tv.immich.card.ICard
 
@@ -27,11 +26,12 @@ class SettingsIconPresenter(context: Context) : CardPresenter(context, R.style.I
     }
 
     override fun loadImage(card: ICard, cardView: ImageCardView) {
-        val resourceId = context.resources
-            .getIdentifier(
-                card.thumbnailUrl,
-                "drawable", context.packageName
-            )
+        val resourceId = when (card.thumbnailUrl) {
+            "ic_settings_settings" -> R.drawable.ic_settings_settings
+            "icon_view" -> R.drawable.icon_view
+            "screensaver" -> R.drawable.screensaver
+            else -> 0
+        }
         Glide.with(context)
             .asBitmap()
             .load(resourceId)
@@ -39,6 +39,6 @@ class SettingsIconPresenter(context: Context) : CardPresenter(context, R.style.I
     }
 
     private fun setImageBackground(imageCardView: ImageCardView, colorId: Int) {
-        imageCardView.setBackgroundColor(context.resources.getColor(colorId))
+        imageCardView.setBackgroundColor(context.getColor(colorId))
     }
 }

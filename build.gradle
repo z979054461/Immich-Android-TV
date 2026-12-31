@@ -11,7 +11,7 @@ allprojects {
     repositories {
         google()
         mavenCentral()
-        maven { url 'https://jitpack.io' }
+        maven { url = 'https://jitpack.io' }
     }
 }
 
@@ -21,7 +21,7 @@ subprojects {
     spotless {
         // Don't fail `./gradlew check` on Spotless: licenseHeaderFile pointed at a never-committed
         // copyright.kt, and this ktlint version aborts on many existing sources.
-        enforceCheck false
+        enforceCheck = false
         kotlin {
             target("**/*.kt")
             ktlint(ktlintVer).userData(["disabled_rules": "max-line-length"])

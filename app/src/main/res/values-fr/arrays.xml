@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="glide_transformation_labels">
+        <item>Centrer sans recadrer (conserver les proportions)</item>
+        <item>Recadrer au centre (remplir l’écran)</item>
+        <item>Recadrer au centre avec une limite (pourcentage maximal de recadrage)</item>
+    </string-array>
+</resources>

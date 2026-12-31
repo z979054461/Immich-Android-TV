@@ -40,7 +40,7 @@
     <string name="default_home_screen_channel_description">默认主屏幕频道示例</string>
 
     <!-- Content types -->
-    <string name="content_type_season_episode">第 %s 季 第 %s 集</string>
+    <string name="content_type_season_episode">第 %1$s 季 第 %2$s 集</string>
     <string name="content_type_movie">电影</string>
     <string name="content_type_clip">短片</string>
 

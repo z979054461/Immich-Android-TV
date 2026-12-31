@@ -2,7 +2,6 @@ package nl.giejay.android.tv.immich.api.util
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
-import okhttp3.Headers.Companion.headersOf
 import okhttp3.ResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -20,10 +19,7 @@ class ApiUtilTest {
         val mockBody = mock(ResponseBody::class.java)
         `when`(mockBody.string()).thenReturn("required permission: all")
 
-        val response = mock(Response::class.java) as Response<String>
-        `when`(response.code()).thenReturn(403)
-        `when`(response.errorBody()).thenReturn(mockBody)
-        `when`(response.headers()).thenReturn(headersOf())
+        val response = Response.error<String>(403, mockBody)
 
         val result = ApiUtil.executeAPICall(200) { response }
 
@@ -40,10 +36,7 @@ class ApiUtilTest {
         val mockBody = mock(ResponseBody::class.java)
         `when`(mockBody.string()).thenReturn("some other error body")
 
-        val response = mock(Response::class.java) as Response<String>
-        `when`(response.code()).thenReturn(403)
-        `when`(response.errorBody()).thenReturn(mockBody)
-        `when`(response.headers()).thenReturn(headersOf())
+        val response = Response.error<String>(403, mockBody)
 
         val result = ApiUtil.executeAPICall(200) { response }
 
@@ -58,7 +51,6 @@ class ApiUtilTest {
     @Test(expected = CancellationException::class)
     fun `cancelled request is not converted to connection error`(): Unit = runBlocking {
         ApiUtil.executeAPICall<String>(200) { throw CancellationException("test cancellation") }
-        Unit
     }
 
 }
