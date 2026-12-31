@@ -31,18 +31,14 @@ abstract class AbstractPresenter<T : BaseCardView, CARD>(val context: Context) :
         return ViewHolder(cardView)
     }
 
+    // Leanback pairs this presenter's CARD items with the T views it created in onCreateViewHolder.
+    @Suppress("UNCHECKED_CAST")
     override fun onBindViewHolder(viewHolder: ViewHolder, item: Any?) {
         val card: CARD = item as CARD
         onBindViewHolder(card, viewHolder.view as T)
     }
 
-    override fun onUnbindViewHolder(viewHolder: ViewHolder) {
-        onUnbindViewHolder(viewHolder.view as T)
-    }
-
-    fun onUnbindViewHolder(cardView: T) {
-        // Nothing to clean up. Override if necessary.
-    }
+    override fun onUnbindViewHolder(viewHolder: ViewHolder) = Unit
 
     /**
      * Invoked when a new view is created.

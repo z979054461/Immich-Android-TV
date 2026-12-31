@@ -1,123 +1,160 @@
 package nl.giejay.android.tv.immich.auth
 
-import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.text.InputType
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
-import androidx.leanback.app.GuidedStepSupportFragment
-import androidx.leanback.widget.GuidanceStylist
-import androidx.leanback.widget.GuidedAction
-import androidx.leanback.widget.GuidedActionEditText
-import androidx.navigation.NavOptions
+import androidx.core.view.inputmethod.EditorInfoCompat
+import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
 import androidx.navigation.fragment.findNavController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import nl.giejay.android.tv.immich.MainActivity
+import nl.giejay.android.tv.immich.security.PinHasher
 import nl.giejay.android.tv.immich.R
-import nl.giejay.android.tv.immich.shared.guidedstep.GuidedStepUtil.addAction
-import nl.giejay.android.tv.immich.shared.guidedstep.GuidedStepUtil.addCheckedAction
-import nl.giejay.android.tv.immich.shared.guidedstep.GuidedStepUtil.addEditableAction
-import nl.giejay.android.tv.immich.shared.prefs.API_KEY
-import nl.giejay.android.tv.immich.shared.prefs.DEBUG_MODE
-import nl.giejay.android.tv.immich.shared.prefs.DISABLE_SSL_VERIFICATION
-import nl.giejay.android.tv.immich.shared.prefs.HOST_NAME
+import nl.giejay.android.tv.immich.api.ServerPolicy
 import nl.giejay.android.tv.immich.shared.prefs.PreferenceManager
-import nl.giejay.android.tv.immich.shared.prefs.SCREENSAVER_ALBUMS
-import timber.log.Timber
 
+/** Manual-only setup. Credentials never enter saved-instance state or logging. */
+class AuthFragmentStep2 : Fragment() {
+    private var nameInput: EditText? = null
+    private var pinInput: EditText? = null
+    private var confirmInput: EditText? = null
+    private var keyInput: EditText? = null
+    private var submitting = false
 
-data class AuthSettings(val hostName: String, val apiKey: String) {
-    fun isValid(): Boolean {
-        return PreferenceManager.isValid(hostName, apiKey)
+    override fun onCreateView(inflater: LayoutInflater, container: ViewGroup?, state: Bundle?): View {
+        val context = requireContext()
+        val padding = (32 * resources.displayMetrics.density).toInt()
+        val form = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(padding, padding, padding, padding)
+        }
+        fun label(text: String, size: Float = 20f) {
+            form.addView(TextView(context).apply { this.text = text; textSize = size })
+        }
+        val host = runCatching { PreferenceManager.profiles.enrollmentServer() }.getOrNull()
+        label(getString(R.string.profiles_add), 28f)
+        if (host == null) {
+            form.addView(Button(context).apply {
+                setText(R.string.enrollment_server_settings)
+                setOnClickListener { findNavController().navigate(R.id.serverSettingsFragment) }
+            })
+            return form
+        }
+        label(getString(R.string.enrollment_server_current, host), 16f)
+        label(getString(R.string.profiles_name))
+        nameInput = EditText(context).apply { isSaveEnabled = false; setSingleLine(true) }
+        form.addView(nameInput)
+        label(getString(R.string.api_key_text))
+        val key = EditText(context).apply {
+            id = View.generateViewId()
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            // Never show or prefill the stored key, including when changing servers.
+            hint = getString(R.string.enter_api_key)
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfoCompat.IME_FLAG_NO_PERSONALIZED_LEARNING
+            isSaveEnabled = false
+            if (android.os.Build.VERSION.SDK_INT >= 26) importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        keyInput = key
+        form.addView(key)
+        label(getString(R.string.profiles_new_pin))
+        fun pinField() = EditText(context).apply {
+            // Validate the full input on submit; a length filter would silently truncate pasted PINs.
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD
+            isSaveEnabled = false
+            setSingleLine(true)
+            imeOptions = EditorInfoCompat.IME_FLAG_NO_PERSONALIZED_LEARNING
+            if (android.os.Build.VERSION.SDK_INT >= 26) importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+        }
+        pinInput = pinField()
+        form.addView(pinInput)
+        label(getString(R.string.profiles_confirm_pin))
+        confirmInput = pinField()
+        form.addView(confirmInput)
+        val submitButton = Button(context).apply {
+            id = View.generateViewId()
+            text = getString(R.string.submit)
+            setOnClickListener { submit(host, key) }
+        }
+        form.addView(submitButton)
+        nameInput?.requestFocus()
+        return ScrollView(context).apply { addView(form); isSaveEnabled = false }
     }
-}
 
-class AuthFragmentStep2 : GuidedStepSupportFragment() {
-    private val ACTION_NAME = 0L
-    private val ACTION_API_KEY = 1L
-    private val ACTION_CHECK_CERTS = 2L
-    private val ACTION_DEBUG_MODE = 3L
-    private val ACTION_CONTINUE = 4L
-
-    override fun onCreateGuidance(savedInstanceState: Bundle?): GuidanceStylist.Guidance {
-        val icon: Drawable = requireContext().getDrawable(R.drawable.icon)!!
-        return GuidanceStylist.Guidance(
-            getString(R.string.app_name),
-            getString(R.string.login_immich_description),
-            "",
-            icon
-        )
+    private fun submit(host: String, key: EditText) {
+        if (submitting) return
+        if (nameInput?.text.toString().trim().length !in 1..40) {
+            nameInput?.error = getString(R.string.profiles_name)
+            nameInput?.requestFocus()
+            return
+        }
+        if (!PinHasher.valid(pinInput?.text.toString()) || pinInput?.text.toString() != confirmInput?.text.toString()) {
+            pinInput?.error = getString(R.string.profiles_pin_invalid)
+            pinInput?.requestFocus()
+            return
+        }
+        if (!ServerPolicy.isValidApiKey(key.text.toString())) {
+            key.error = getString(R.string.enter_api_key)
+            key.requestFocus()
+            return
+        }
+        save(host, key)
     }
 
-    override fun onCreateActions(actions: MutableList<GuidedAction>, savedInstanceState: Bundle?) {
-        addEditableAction(
-            actions,
-            ACTION_NAME,
-            getString(R.string.server_url_hint),
-            PreferenceManager.hostName,
-            InputType.TYPE_CLASS_TEXT
-        )
-        addEditableAction(
-            actions,
-            ACTION_API_KEY,
-            getString(R.string.api_key_text),
-            PreferenceManager.get(API_KEY),
-            InputType.TYPE_CLASS_TEXT
-        )
-        addCheckedAction(
-            actions,
-            ACTION_CHECK_CERTS,
-            getString(R.string.disable_ssl_verification),
-            getString(R.string.disable_ssl_verification_desc),
-            PreferenceManager.get(DISABLE_SSL_VERIFICATION)
-        )
-        addCheckedAction(
-            actions,
-            ACTION_DEBUG_MODE,
-            getString(R.string.debug_mode),
-            getString(R.string.debug_mode_desc),
-            PreferenceManager.get(DEBUG_MODE)
-        )
-    }
-
-    override fun onCreateButtonActions(
-        actions: MutableList<GuidedAction>,
-        savedInstanceState: Bundle?
-    ) {
-        super.onCreateButtonActions(actions, savedInstanceState)
-        addAction(actions, ACTION_CONTINUE, getString(R.string.submit), "")
-    }
-
-    override fun onGuidedActionClicked(action: GuidedAction) {
-        super.onGuidedActionClicked(action)
-        val entry = AuthSettings(getState(ACTION_NAME), getState(ACTION_API_KEY))
-        Timber.i("Clicked on ${action.title} in step 2, entry valid: ${entry.isValid()}")
-        if (action.id == ACTION_CONTINUE) {
-            if (entry.isValid()) {
-                PreferenceManager.save(SCREENSAVER_ALBUMS, emptySet())
-                PreferenceManager.save(API_KEY, entry.apiKey)
-                PreferenceManager.save(HOST_NAME, entry.hostName)
-                PreferenceManager.save(DISABLE_SSL_VERIFICATION, findActionById(ACTION_CHECK_CERTS)?.isChecked == true)
-                PreferenceManager.save(DEBUG_MODE, findActionById(ACTION_DEBUG_MODE)?.isChecked == true)
-                val navControl = findNavController()
-                navControl.navigate(AuthFragmentStep2Directions.actionGlobalHomeFragment(), NavOptions.Builder().setPopUpTo(R.id.authFragment, true).build())
-            } else if (entry.hostName.isEmpty()) {
-                Toast.makeText(activity, getString(R.string.enter_server_url), Toast.LENGTH_SHORT)
-                    .show()
-            } else if (entry.apiKey.isEmpty()) {
-                Toast.makeText(
-                    activity,
-                    getString(R.string.enter_api_key),
-                    Toast.LENGTH_LONG
-                ).show()
+    private fun save(host: String, key: EditText) {
+        if (submitting || !isAdded) return
+        submitting = true
+        val name = nameInput!!.text.toString()
+        val pin = pinInput!!.text.toString()
+        val secret = key.text.toString()
+        key.text.clear()
+        pinInput?.text?.clear()
+        confirmInput?.text?.clear()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { PreferenceManager.profiles.addUsingEnrollmentServer(name, host, secret, pin) }
+            }
+            submitting = false
+            if (!lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
+            if (result.isSuccess) {
+                PreferenceManager.sharedPreference.edit().putBoolean("profile_upgrade_required", false).apply()
+                // Enrollment does not unlock: verify the PIN through the same normal entry path.
+                (activity as? MainActivity)?.lockAndShowProfiles()
             } else {
-                Toast.makeText(activity, getString(R.string.enter_valid_server_url), Toast.LENGTH_SHORT)
-                    .show()
+                Toast.makeText(context, R.string.private_save_failed, Toast.LENGTH_LONG).show()
             }
         }
     }
 
-    private fun getState(actionId: Long): String {
-        // there really does not seem to be a better way to handle hardware keyboard input or for example: adb shell input text myText
-        // https://github.com/giejay/Immich-Android-TV/issues/4
-        val position = findActionPositionById(actionId)
-        return getActionItemView(position)?.findViewById<GuidedActionEditText>(R.id.guidedactions_item_description)?.text.toString()
+    override fun onStop() {
+        keyInput?.text?.clear()
+        pinInput?.text?.clear()
+        confirmInput?.text?.clear()
+        super.onStop()
+    }
+
+    override fun onDestroyView() {
+        keyInput?.text?.clear()
+        keyInput = null
+        pinInput?.text?.clear()
+        confirmInput?.text?.clear()
+        pinInput = null
+        confirmInput = null
+        nameInput = null
+        submitting = false
+        super.onDestroyView()
     }
 }

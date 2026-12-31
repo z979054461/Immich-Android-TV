@@ -37,7 +37,11 @@ abstract class SettingsScreenFragment : LeanbackSettingsFragmentCompat() {
             requireActivity().classLoader, pref.fragment
         )
         f.arguments = args
-        f.setTargetFragment(caller, 0)
+        if (f is PreferenceDialogFragmentCompat) {
+            // AndroidX PreferenceDialogFragmentCompat still requires its target in onCreate.
+            @Suppress("DEPRECATION")
+            f.setTargetFragment(caller, 0)
+        }
         if (f is PreferenceFragmentCompat
             || f is PreferenceDialogFragmentCompat
         ) {

@@ -29,18 +29,13 @@ sealed class Pref<T, PREF : Preference, PREFTYPE>(val defaultValue: T, val title
 
     open fun key() = javaClass.simpleName.lowercase()
     abstract fun save(sharedPreferences: SharedPreferences, value: T)
-    open fun fromPrefValue(prefValue: PREFTYPE): T {
-        // by default stored pref value and the type of the Pref is the same, but it can differ with for example ListPreferences<Int>
-        // stored by String values
-        return prefValue as T
-    }
+    abstract fun fromPrefValue(prefValue: PREFTYPE): T
+    abstract fun toPrefValue(value: T): PREFTYPE
 
     open fun onClick(context: Context, controller: NavController): Boolean {
         // can be implemented by children
         return false
     }
-
-    open fun toPrefValue(value: T): PREFTYPE = value as PREFTYPE
 
     open fun createPreference(context: Context): PREF {
         val createPref = createPref(context)
@@ -55,6 +50,9 @@ sealed class Pref<T, PREF : Preference, PREFTYPE>(val defaultValue: T, val title
 }
 
 sealed class NotUserEditableStringPref(title: String, summary: String) : Pref<String, Preference, String>("", title, summary) {
+    override fun fromPrefValue(prefValue: String) = prefValue
+    override fun toPrefValue(value: String) = value
+
     override fun save(sharedPreferences: SharedPreferences, value: String) {
         sharedPreference.edit().putString(key(), value).apply()
     }
@@ -71,6 +69,9 @@ sealed class NotUserEditableStringPref(title: String, summary: String) : Pref<St
 open class ActionPref(val keyOverride: String? = null, title: String, summary: String, val onClick: (Context, NavController) -> Boolean) : Pref<String, Preference, String>("",
     title,
     summary) {
+    override fun fromPrefValue(prefValue: String) = prefValue
+    override fun toPrefValue(value: String) = value
+
     override fun key(): String {
         return keyOverride ?: super.key()
     }
@@ -148,6 +149,9 @@ sealed class EnumByTitlePref<T>(defaultValue: T, title: String, summary: String)
 sealed class BooleanPref(defaultValue: Boolean, title: String, summary: String) : Pref<Boolean, CheckBoxPreference, Boolean>(defaultValue,
     title,
     summary) {
+    override fun fromPrefValue(prefValue: Boolean) = prefValue
+    override fun toPrefValue(value: Boolean) = value
+
     override fun save(sharedPreferences: SharedPreferences, value: Boolean) {
         sharedPreference.edit().putBoolean(key(), value).apply()
     }
@@ -164,6 +168,9 @@ sealed class BooleanPref(defaultValue: Boolean, title: String, summary: String) 
 sealed class StringPref(defaultValue: String, title: String, summary: String) : Pref<String, EditTextPreference, String>(defaultValue,
     title,
     summary) {
+    override fun fromPrefValue(prefValue: String) = prefValue
+    override fun toPrefValue(value: String) = value
+
     override fun save(sharedPreferences: SharedPreferences, value: String) {
         sharedPreference.edit().putString(key(), value).apply()
     }
@@ -180,6 +187,9 @@ sealed class StringPref(defaultValue: String, title: String, summary: String) : 
 sealed class StringSetPref(defaultValue: Set<String>, title: String, summary: String) : Pref<Set<String>, Preference, Set<String>>(defaultValue,
     title,
     summary) {
+    override fun fromPrefValue(prefValue: Set<String>) = prefValue
+    override fun toPrefValue(value: Set<String>) = value
+
     override fun save(sharedPreferences: SharedPreferences, value: Set<String>) {
         sharedPreference.edit().putStringSet(key(), value).apply()
     }
@@ -194,6 +204,9 @@ sealed class StringSetPref(defaultValue: Set<String>, title: String, summary: St
 }
 
 sealed class IntSeekbarPref(defaultValue: Int, title: String, summary: String) : Pref<Int, SeekBarPreference, Int>(defaultValue, title, summary) {
+    override fun fromPrefValue(prefValue: Int) = prefValue
+    override fun toPrefValue(value: Int) = value
+
     override fun save(sharedPreferences: SharedPreferences, value: Int) {
         sharedPreference.edit().putInt(key(), value).apply()
     }

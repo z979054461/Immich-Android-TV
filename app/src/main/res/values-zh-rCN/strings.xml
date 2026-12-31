@@ -16,9 +16,6 @@
   -->
 
 <resources>
-    <!-- Strings for the "No Firebase" screen -->
-    <string name="no_firebase_title">Firebase 未配置</string>
-    <string name="no_firebase_body">尚未为本应用配置 Firebase。这意味着所有与账户相关的功能均不可用，观看进度将保存在本地。如需启用 Firebase 功能，请参阅 README 文件。</string>
     <string name="continue_text">继续</string>
 
     <!-- Menus -->
@@ -43,7 +40,7 @@
     <string name="default_home_screen_channel_description">默认主屏幕频道示例</string>
 
     <!-- Content types -->
-    <string name="content_type_season_episode">第 %s 季 第 %s 集</string>
+    <string name="content_type_season_episode">第 %1$s 季 第 %2$s 集</string>
     <string name="content_type_movie">电影</string>
     <string name="content_type_clip">短片</string>
 
@@ -75,7 +72,6 @@
     <string name="server">服务器</string>
     <string name="screensaver">屏保</string>
     <string name="debug">调试</string>
-    <string name="donate">捐赠</string>
     <string name="use_hd_thumbnails">使用高分辨率缩略图</string>
     <string name="use_hd_thumbnails_text">使用高分辨率缩略图代替原图/完整尺寸图片，可大幅提升加载速度。</string>
     <string name="show_partner_photos_in_timeline">在时间线中显示伴侣的照片</string>
@@ -91,13 +87,13 @@
 
     <!-- Auth by phone -->
     <string name="scan_qr_below">扫描下方二维码</string>
-    <string name="or_enter_code_on_site">或在 https://immich.giejay.nl 输入该代码</string>
 
     <!-- Metadata -->
     <string name="metadata">元数据</string>
 
     <!-- Screensaver  -->
-    <string name="screensaver_set">将 Immich 设为屏保</string>
+    <string name="screensaver_set">关于屏保预览</string>
+    <string name="screensaver_preview_help">照片屏保仅支持解锁档案后的前台预览。选择本页的“立即启动”即可预览。为保护档案 PIN 锁，已停用系统后台照片屏保。</string>
     <string name="screensaver_set_select_albums_first">请先选择要显示的相册！</string>
     <string name="screensaver_not_possible_title">无法设置屏保</string>
     <string name="screensaver_not_possible">由于主机名/API 密钥无效，无法为 Immich 启动屏保</string>
@@ -208,16 +204,6 @@
     <string name="filtering">筛选</string>
 
     <!-- Home screen channels -->
-    <string name="home_screen_channels">主屏幕频道</string>
-    <string name="home_screen_channels_settings">主屏幕频道设置</string>
-    <string name="channel_recent_photos">最近照片</string>
-    <string name="enable_home_screen_channels">在主屏幕上显示频道</string>
-    <string name="enable_home_screen_channels_desc">将你最近的照片以及下方选择的相册发布为 Android TV 主屏幕上的频道</string>
-    <string name="set_albums_home_screen_channels">选择要发布为频道的相册</string>
-    <string name="set_albums_home_screen_channels_desc">每个选中的相册都会作为独立的一行显示在 Android TV 主屏幕上</string>
-    <string name="home_screen_channels_refresh_now">立即刷新</string>
-    <string name="home_screen_channels_refresh_now_desc">立即同步主屏幕频道，无需等待下一次自动刷新</string>
-    <string name="home_screen_channel_error">无法为此相册创建主屏幕频道</string>
 
     <!-- Auth step 1 -->
     <string name="auth_sign_in_by_api_key">使用 API 密钥登录</string>
@@ -250,11 +236,6 @@
     <!-- Albums ordering -->
     <string name="albums_order_asset_count">媒体项数量</string>
 
-    <!-- Donate -->
-    <string name="donation_title">捐赠</string>
-    <string name="donation_subtitle">开发本应用花费了大量心血，如果你想表达支持，欢迎通过以下方式捐赠。</string>
-    <string name="donation_exhausted">你已用完所有捐赠渠道，谢谢！</string>
-    <string name="donation_init_failed">抱歉，无法初始化捐赠服务！</string>
 
     <!-- Ordering -->
     <string name="order_alphabetically_az">按字母顺序（A-Z）</string>

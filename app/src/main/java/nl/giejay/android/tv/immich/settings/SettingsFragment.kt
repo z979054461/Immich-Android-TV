@@ -1,6 +1,8 @@
 package nl.giejay.android.tv.immich.settings
 
-import android.app.Activity
+import android.app.AlertDialog
+import android.content.Context
+import nl.giejay.android.tv.immich.MainActivity
 import androidx.leanback.app.RowsSupportFragment
 import androidx.leanback.widget.ArrayObjectAdapter
 import androidx.leanback.widget.HeaderItem
@@ -11,16 +13,16 @@ import androidx.navigation.fragment.findNavController
 import nl.giejay.android.tv.immich.ImmichApplication
 import nl.giejay.android.tv.immich.R
 import nl.giejay.android.tv.immich.home.HomeFragmentDirections
-import nl.giejay.android.tv.immich.shared.donate.DonateService
-import nl.giejay.android.tv.immich.shared.prefs.DebugPrefScreen
-import nl.giejay.android.tv.immich.shared.prefs.HomeScreenChannelsPrefScreen
 import nl.giejay.android.tv.immich.shared.prefs.ScreensaverPrefScreen
 import nl.giejay.android.tv.immich.shared.prefs.ViewPrefScreen
+import nl.giejay.android.tv.immich.shared.prefs.PreferenceManager
 
 
 class SettingsFragment : RowsSupportFragment() {
     private val mRowsAdapter: ArrayObjectAdapter
-    private lateinit var donateService: DonateService
+    private var updateDialog: nl.giejay.android.tv.immich.update.ManualUpdateDialog? = null
+    private var pinGraceDialog: AlertDialog? = null
+    private var thumbnailCacheDialog: AlertDialog? = null
 
     init {
         val selector = ListRowPresenter()
@@ -33,27 +35,65 @@ class SettingsFragment : RowsSupportFragment() {
         adapter = mRowsAdapter
     }
 
-    override fun onAttach(activity: Activity) {
-        super.onAttach(activity)
-        donateService = DonateService(activity)
+    override fun onAttach(context: Context) {
+        super.onAttach(context)
         loadData()
     }
 
     private fun loadData() {
         if (isAdded) {
+            mRowsAdapter.clear()
             mRowsAdapter.add(
                 createCardRow(
                     listOf(
                         SettingsCard(
-                            ImmichApplication.appContext!!.getString(R.string.server),
+                            getString(R.string.update_title), null, "manual_update",
+                            "ic_settings_settings", "ic_settings_settings"
+                        ) {
+                            updateDialog?.dismiss()
+                            updateDialog = nl.giejay.android.tv.immich.update.ManualUpdateDialog(requireContext()).show()
+                        },
+                        SettingsCard(
+                            ImmichApplication.appContext!!.getString(R.string.profiles_switch),
                             null,
                             "server",
                             "ic_settings_settings",
                             "ic_settings_settings"
                         ) {
-                            findNavController().navigate(
-                                HomeFragmentDirections.actionGlobalSignInFragment()
-                            )
+                            (activity as? MainActivity)?.lockAndShowProfiles()
+                        },
+                        SettingsCard(
+                            getString(R.string.profiles_grace_title),
+                            getString(R.string.profiles_grace_description),
+                            "pin_grace",
+                            "ic_settings_settings",
+                            "ic_settings_settings"
+                        ) {
+                            PreferenceManager.activeProfileId?.let { id ->
+                                pinGraceDialog?.dismiss()
+                                pinGraceDialog = PinGraceSettingsDialog.show(requireContext(), id)
+                            }
+                        },
+                        SettingsCard(
+                            getString(R.string.thumbnail_cache_title),
+                            getString(R.string.thumbnail_cache_description),
+                            "thumbnail_cache",
+                            "icon_view",
+                            "icon_view"
+                        ) {
+                            PreferenceManager.activeProfileId?.let { id ->
+                                thumbnailCacheDialog?.dismiss()
+                                thumbnailCacheDialog = ThumbnailCacheSettingsDialog.show(requireContext(), id)
+                            }
+                        },
+                        SettingsCard(
+                            ImmichApplication.appContext!!.getString(R.string.diagnostics_title),
+                            null,
+                            "connection_diagnostics",
+                            "ic_settings_settings",
+                            "ic_settings_settings"
+                        ) {
+                            findNavController().navigate(R.id.connectionDiagnosticsFragment)
                         },
                         SettingsCard(
                             ImmichApplication.appContext!!.getString(R.string.view_settings),
@@ -76,40 +116,6 @@ class SettingsFragment : RowsSupportFragment() {
                             findNavController().navigate(
                                 HomeFragmentDirections.actionGlobalToSettingsDialog(ScreensaverPrefScreen.key)
                             )
-                        },
-                        SettingsCard(
-                            ImmichApplication.appContext!!.getString(R.string.home_screen_channels),
-                            null,
-                            "home_screen_channels",
-                            "ic_home_channels",
-                            "ic_home_channels"
-                        ) {
-                            findNavController().navigate(
-                                HomeFragmentDirections.actionGlobalToSettingsDialog(HomeScreenChannelsPrefScreen.key)
-                            )
-                        },
-                        SettingsCard(
-                            ImmichApplication.appContext!!.getString(R.string.debug),
-                            null,
-                            "debug",
-                            "bug",
-                            "bug"
-                        ) {
-                            findNavController().navigate(
-                                HomeFragmentDirections.actionGlobalToSettingsDialog(DebugPrefScreen.key)
-                            )
-                        },
-                        SettingsCard(
-                            ImmichApplication.appContext!!.getString(R.string.donate),
-                            null,
-                            "donate",
-                            "donate",
-                            "donate",
-//                            donateService.isInitialized()
-                        ) {
-                            findNavController().navigate(
-                                HomeFragmentDirections.actionHomeToDonate()
-                            )
                         }
                     )
                 )
@@ -118,6 +124,16 @@ class SettingsFragment : RowsSupportFragment() {
                 mainFragmentAdapter
             )
         }
+    }
+
+    override fun onStop() {
+        updateDialog?.dismiss()
+        updateDialog = null
+        pinGraceDialog?.dismiss()
+        pinGraceDialog = null
+        thumbnailCacheDialog?.dismiss()
+        thumbnailCacheDialog = null
+        super.onStop()
     }
 
     private fun createCardRow(cards: List<SettingsCard>): ListRow {

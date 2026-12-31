@@ -16,10 +16,6 @@
   -->
 
 <resources>
-
-    <!-- Strings for the "No Firebase" screen -->
-    <string name="no_firebase_title">Firebase n’est pas configuré</string>
-    <string name="no_firebase_body">Firebase n’a pas été configuré pour cette application. Cela signifie qu’aucune fonctionnalité propre au compte n’est activée et que la progression de lecture est stockée localement. Pour activer les fonctionnalités Firebase, consultez le fichier README.</string>
     <string name="continue_text">Continuer</string>
 
     <!-- Menus -->
@@ -44,7 +40,7 @@
     <string name="default_home_screen_channel_description">Un exemple de chaîne d’écran d’accueil par défaut</string>
 
     <!-- Content types -->
-    <string name="content_type_season_episode">Saison %s Épisode %s</string>
+    <string name="content_type_season_episode">Saison %1$s Épisode %2$s</string>
     <string name="content_type_movie">Film</string>
     <string name="content_type_clip">Clip</string>
 
@@ -72,12 +68,12 @@
     <string name="yesterday">Hier</string>
     <plurals name="years_ago">
         <item quantity="one">Il y a %d an</item>
+        <item quantity="many">Il y a %d ans</item>
         <item quantity="other">Il y a %d ans</item>
     </plurals>
     <string name="server">Serveur</string>
     <string name="screensaver">Écran de veille</string>
     <string name="debug">Débogage</string>
-    <string name="donate">Faire un don</string>
     <string name="use_hd_thumbnails">Utiliser les miniatures haute résolution</string>
     <string name="use_hd_thumbnails_text">Utiliser les miniatures haute résolution au lieu des images natives/complètes. Cela accélérera considérablement le chargement.</string>
     <string name="show_partner_photos_in_timeline">Afficher les photos du partenaire dans la chronologie</string>
@@ -94,13 +90,13 @@
 
     <!-- Auth by phone -->
     <string name="scan_qr_below">Scannez le code QR ci-dessous</string>
-    <string name="or_enter_code_on_site">Ou saisissez le code sur https://immich.giejay.nl</string>
 
     <!-- Metadata -->
     <string name="metadata">Métadonnées</string>
 
     <!-- Screensaver  -->
-    <string name="screensaver_set">Définir Immich comme écran de veille</string>
+    <string name="screensaver_set">À propos de l’écran de veille</string>
+    <string name="screensaver_preview_help">L’écran de veille photo est disponible uniquement en aperçu au premier plan après le déverrouillage du profil. Choisissez Démarrer maintenant sur cet écran. L’écran de veille système en arrière-plan est désactivé pour protéger le verrouillage par code PIN.</string>
     <string name="screensaver_set_select_albums_first">Veuillez d’abord définir les albums à afficher !</string>
     <string name="screensaver_not_possible_title">Impossible de définir l’écran de veille</string>
     <string name="screensaver_not_possible">Impossible de démarrer l’écran de veille pour Immich en raison d’un nom d’hôte ou d’une clé d’API invalide</string>
@@ -241,11 +237,6 @@
     <!-- Albums ordering -->
     <string name="albums_order_asset_count">Nombre d’éléments</string>
 
-    <!-- Donate -->
-    <string name="donation_title">Don</string>
-    <string name="donation_subtitle">Le développement de cette application demande beaucoup d’efforts. Si vous souhaitez montrer votre soutien, vous pouvez faire un don avec les options suivantes.</string>
-    <string name="donation_exhausted">Vous avez épuisé vos options de don, merci !</string>
-    <string name="donation_init_failed">Impossible d’initialiser le service de don, désolé !</string>
 
     <!-- Ordering -->
     <string name="order_alphabetically_az">Alphabétique (A-Z)</string>

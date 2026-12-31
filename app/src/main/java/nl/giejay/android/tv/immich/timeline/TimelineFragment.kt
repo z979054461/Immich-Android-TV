@@ -5,9 +5,13 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.TextView
 import android.widget.ProgressBar
 import android.widget.Toast
 import androidx.core.content.ContextCompat
@@ -25,8 +29,13 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import arrow.core.Either
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.withContext
 import nl.giejay.android.tv.immich.ImmichApplication
 import nl.giejay.android.tv.immich.R
@@ -36,8 +45,6 @@ import nl.giejay.android.tv.immich.api.ApiClientConfig
 import nl.giejay.android.tv.immich.api.model.Memory
 import nl.giejay.android.tv.immich.home.HomeFragmentDirections
 import nl.giejay.android.tv.immich.shared.prefs.API_KEY
-import nl.giejay.android.tv.immich.shared.prefs.DEBUG_MODE
-import nl.giejay.android.tv.immich.shared.prefs.DISABLE_SSL_VERIFICATION
 import nl.giejay.android.tv.immich.shared.prefs.HOST_NAME
 import nl.giejay.android.tv.immich.shared.prefs.MetaDataScreen
 import nl.giejay.android.tv.immich.shared.prefs.PreferenceManager
@@ -78,6 +85,9 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
     private val sliderViewModel: MediaSliderViewModel by activityViewModels()
 
     private var recyclerView: RecyclerView? = null
+    private var statusView: View? = null
+    private var statusMessage: TextView? = null
+    private var retryButton: Button? = null
     private var progressBar: ProgressBar? = null
     private var scrubberView: TimelineScrubberView? = null
     private var mosaicAdapter: TimelineMosaicAdapter? = null
@@ -85,10 +95,15 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
     private var focusVideoPreview: TimelineFocusVideoPreview? = null
 
     private var selectionRestored = false
-    private var dataReadyNotified = false
+    private val hostReadiness = TimelineHostReadiness()
+    private var restoreTargetJob: Job? = null
+    private var restoreTargetAssetId: String? = null
+    private var restoreFailedAssetId: String? = null
     private var loadingNextBucket = false
     private var loadingNewerBucket = false
     private var contentWidthPx = 0
+    private var contentWidthListener: View.OnLayoutChangeListener? = null
+    private var lastStatus: TimelineStatus? = null
     private var rowHeightPx = 0
     private var gapPx = 0
 
@@ -119,12 +134,7 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
 
         if (PreferenceManager.isLoggedId()) {
             apiClient = ApiClient.getClient(
-                ApiClientConfig(
-                    PreferenceManager.hostName,
-                    PreferenceManager.get(API_KEY),
-                    PreferenceManager.get(DISABLE_SSL_VERIFICATION),
-                    PreferenceManager.get(DEBUG_MODE)
-                )
+                ApiClientConfig.fromPrefs()
             )
         } else {
             Toast.makeText(
@@ -136,8 +146,10 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
             return
         }
 
+        // Root graph survives the photo viewer, but is replaced on lock/profile switch.
+        // Activity scope would retain the previous account's timeline and API client.
         viewModel = ViewModelProvider(
-            requireActivity(),
+            findNavController().getBackStackEntry(R.id.nav_graph),
             TimelineViewModelFactory(apiClient)
         )[TimelineViewModel::class.java]
     }
@@ -156,6 +168,21 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
         hideBrowseTitle()
 
         progressBar = view.findViewById(R.id.browse_progressbar)
+        statusView = view.findViewById(R.id.timeline_status)
+        statusMessage = view.findViewById(R.id.timeline_status_message)
+        retryButton = view.findViewById<Button>(R.id.timeline_retry).apply {
+            setOnClickListener {
+                restoreFailedAssetId = null
+                selectionRestored = false
+                viewLifecycleOwner.lifecycleScope.launch {
+                    if (viewModel.initialSearchPending.value && viewModel.error.value == null) {
+                        viewModel.continueInitialLoad()
+                    } else {
+                        viewModel.loadBucketList(refresh = true)
+                    }
+                }
+            }
+        }
         recyclerView = view.findViewById(R.id.timeline_recycler)
         scrubberView = view.findViewById(R.id.timeline_scrubber)
 
@@ -296,7 +323,8 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
             }
         }
 
-        mainFragmentAdapter.fragmentHost?.notifyViewCreated(mainFragmentAdapter)
+        // Our loading/error UI is ready now. Leanback must not hide this page until the API finishes.
+        notifyTimelineViewReady()
         // Host is attached by now; keep Browse from flashing/animating the "Timeline" title.
         hideBrowseTitle()
 
@@ -332,14 +360,16 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
             }
         )
 
-        rv.post {
-            contentWidthPx = (rv.width - rv.paddingStart - rv.paddingEnd).coerceAtLeast(1)
+        var initialMeasuredWidth = true
+        contentWidthListener = rv.observeTimelineContentWidth { measuredWidth ->
+            contentWidthPx = measuredWidth
             // Recreated while the menu is already open (e.g. Photos → Timeline): never auto-enter.
             // Leave-off was captured when the user left Timeline; do not wipe it with a null focus.
-            if (isBrowseShowingHeaders()) {
+            if (initialMeasuredWidth && isBrowseShowingHeaders()) {
                 beginResumeFocusLock()
                 selectionRestored = false
             }
+            initialMeasuredWidth = false
 
             viewModel.setLayoutConfig(
                 widthPx = contentWidthPx,
@@ -349,6 +379,7 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
                 yesterdayLabel = getString(R.string.yesterday)
             )
             viewModel.triggerRecomputeLayout()
+            lastStatus?.let(::renderStatus)
         }
 
         viewLifecycleOwner.lifecycleScope.launch {
@@ -359,9 +390,10 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
                     }
                 }
                 launch {
-                    viewModel.isLoading.collect { loading ->
-                        progressBar?.visibility = if (loading) View.VISIBLE else View.GONE
-                    }
+                    combine(viewModel.isLoading, viewModel.initialLoadComplete,
+                        viewModel.error, viewModel.layout, viewModel.initialSearchPending) { loading, complete, error, layout, pending ->
+                        TimelineStatus(loading, complete, error, layout.days.any { it.assets.isNotEmpty() }, pending)
+                    }.collect { renderStatus(it) }
                 }
                 launch {
                     viewModel.buckets.collect { buckets ->
@@ -369,27 +401,30 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
                     }
                 }
                 launch {
-                    viewModel.error.collect { message ->
-                        if (message != null && isAdded) {
-                            progressBar?.visibility = View.GONE
-                            Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
-                            viewModel.clearError()
+                    viewModel.memoriesReady.collect { ready ->
+                        // Empty/failed memories may leave layout equal, so layout alone cannot
+                        // wake a restore waiting for an old memory card to disappear.
+                        if (ready && viewModel.lastSelectedMemoryId != null) {
+                            selectionRestored = false
+                            restoreSelectionIfNeeded()
                         }
                     }
                 }
             }
         }
 
-        lifecycleScope.launch(Dispatchers.IO) {
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             viewModel.loadBucketList()
         }
-        lifecycleScope.launch(Dispatchers.IO) {
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             viewModel.loadMemories()
         }
     }
 
     override fun onResume() {
         super.onResume()
+        if (!::viewModel.isInitialized) return
+        notifyTimelineViewReady() // Also covers a Browse host attached after onViewCreated.
         clearBackground()
         // Leanback may restore focus to the opened mosaic cell before leave-off runs.
         if (TimelineLeaveOff.shouldForceLeaveOffRestore(viewModel.pendingResumeAssetId)) {
@@ -409,9 +444,24 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
         (parentFragment as? BrowseSupportFragment)?.setBrowseTransitionListener(null)
         focusVideoPreview?.release()
         focusVideoPreview = null
+        contentWidthListener?.let { recyclerView?.removeOnLayoutChangeListener(it) }
+        contentWidthListener = null
+        contentWidthPx = 0
+        lastStatus = null
+        hostReadiness.reset()
+        restoreTargetJob?.cancel()
+        restoreTargetJob = null
+        restoreTargetAssetId = null
+        restoreFailedAssetId = null
+        selectionRestored = false
         super.onDestroyView()
         recyclerView = null
         progressBar = null
+        loadingNextBucket = false
+        loadingNewerBucket = false
+        statusView = null
+        statusMessage = null
+        retryButton = null
         scrubberView = null
         mosaicAdapter = null
         focusNavigator = null
@@ -419,6 +469,48 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
         pendingJumpFocus = false
         stickyJumpBucketKey = null
         scrubberPreviewMoved = false
+    }
+
+    private data class TimelineStatus(
+        val loading: Boolean, val complete: Boolean, val error: String?, val hasAssets: Boolean,
+        val moreMonthsPending: Boolean
+    )
+
+    private fun notifyTimelineViewReady() {
+        if (view == null) return
+        val host = mainFragmentAdapter.fragmentHost ?: return
+        hostReadiness.notify(host,
+            viewCreated = { host.notifyViewCreated(mainFragmentAdapter) },
+            dataReady = { host.notifyDataReady(mainFragmentAdapter) }
+        )
+    }
+
+    private fun renderStatus(state: TimelineStatus) {
+        lastStatus = state
+        val loading = state.loading || contentWidthPx <= 0
+        progressBar?.visibility = if (loading) View.VISIBLE else View.GONE
+        val showStatus = !loading && state.complete && (state.error != null || !state.hasAssets)
+        statusView?.visibility = if (showStatus) View.VISIBLE else View.GONE
+        retryButton?.isEnabled = !loading
+        retryButton?.setText(if (state.moreMonthsPending && state.error == null) R.string.timeline_continue else R.string.timeline_retry)
+        if (!loading && state.complete && !selectionRestored) restoreSelectionIfNeeded()
+        if (!showStatus) return
+        // Keep already loaded photos usable when a later month fails.
+        (statusView?.layoutParams as? FrameLayout.LayoutParams)?.let { params ->
+            params.gravity = if (state.hasAssets) Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL else Gravity.CENTER
+            statusView?.layoutParams = params
+        }
+        statusMessage?.setText(when {
+            state.error == null && state.moreMonthsPending -> R.string.timeline_more_months
+            state.error == null -> R.string.timeline_empty
+            state.error.contains("403") || state.error.contains("required permission", ignoreCase = true) -> R.string.timeline_permission_error
+            state.error.contains("401") -> R.string.timeline_auth_error
+            state.error.contains("404") -> R.string.timeline_endpoint_error
+            state.error.contains("400") -> R.string.timeline_version_error
+            else -> R.string.timeline_load_error
+        })
+        notifyTimelineViewReady()
+        if (!state.hasAssets && !isBrowseShowingHeaders()) retryButton?.requestFocus()
     }
 
     private fun clearBackground() {
@@ -462,14 +554,9 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
         // Enter: keep re-anchoring after neighbor loads insert content above the target.
         stickyJumpBucketKey = if (exitToMosaic) null else bucketKey
         scrubberView?.setIndicatorMonthKey(bucketKey)
-        lifecycleScope.launch(Dispatchers.IO) {
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
             viewModel.loadBucket(bucketKey)
-            val list = viewModel.buckets.value
-            val index = list.indexOfFirst { it.timeBucket == bucketKey }
-            if (index >= 0) {
-                list.getOrNull(index - 1)?.let { viewModel.loadBucket(it.timeBucket) }
-                list.getOrNull(index + 1)?.let { viewModel.loadBucket(it.timeBucket) }
-            }
+            // A jump loads only its requested month. Adjacent months wait for actual scrolling.
             withContext(Dispatchers.Main) {
                 if (!isAdded) return@withContext
                 // Adapter may lag StateFlow by a frame; try now and again after layout.
@@ -663,12 +750,9 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
         }
 
         adapter.submitList(itemsWithMemories) {
-            if (!isAdded) return@submitList
+            if (!isAdded || recyclerView !== rv || mosaicAdapter !== adapter) return@submitList
             if (days.isNotEmpty()) {
-                if (!dataReadyNotified) {
-                    mainFragmentAdapter.fragmentHost?.notifyDataReady(mainFragmentAdapter)
-                    dataReadyNotified = true
-                }
+                notifyTimelineViewReady()
                 hideBrowseTitle()
             }
 
@@ -727,8 +811,6 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
             if (!attemptPendingJumpScroll()) {
                 reanchorStickyJumpIfNeeded()
             }
-            loadingNextBucket = false
-            loadingNewerBucket = false
         }
     }
 
@@ -793,7 +875,26 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
 
         when (val target = TimelineLeaveOff.resolveRestore(viewModel.leaveOffSnapshot())) {
             is TimelineLeaveOff.Target.Memory -> {
-                if (!adapter.hasMemoriesRow()) return
+                when (TimelineRestorePolicy.memoryAction(
+                    hasAdapterRow = adapter.hasMemoriesRow(),
+                    hasMemories = viewModel.memories.value.isNotEmpty(),
+                    memoriesReady = viewModel.memoriesReady.value
+                )) {
+                    TimelineRestorePolicy.MemoryAction.Wait -> {
+                        // Unlock navigation, but keep restore pending for the adapter commit.
+                        selectionRestored = false
+                        finishResumeFocusLock()
+                        return
+                    }
+                    TimelineRestorePolicy.MemoryAction.Forget -> {
+                        viewModel.lastSelectedMemoryId = null
+                        selectionRestored = false
+                        finishResumeFocusLock()
+                        restoreSelectionIfNeeded()
+                        return
+                    }
+                    TimelineRestorePolicy.MemoryAction.Focus -> Unit
+                }
                 selectionRestored = true
                 val rv = recyclerView ?: return
                 setFocusScrollSuppressed(true)
@@ -801,24 +902,24 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
                 scrubberView?.isFocusable = false
                 rv.scrollToPosition(0)
                 fun tryFocus() {
+                    if (!isAdded || recyclerView !== rv) return
                     if (!adapter.focusMemory(rv, target.id)) {
-                        rv.post { adapter.focusMemory(rv, target.id) }
+                        rv.post {
+                            if (isAdded && recyclerView === rv) adapter.focusMemory(rv, target.id)
+                        }
                     }
                 }
                 rv.post { tryFocus() }
-                rv.post { finishResumeFocusLock() }
+                rv.post {
+                    if (isAdded && recyclerView === rv) finishResumeFocusLock()
+                }
                 return
             }
             is TimelineLeaveOff.Target.Mosaic -> {
                 val assetId = target.assetId
                 val position = adapter.positionOfAsset(assetId)
                 if (position < 0) {
-                    val dayKey = viewModel.lastSelectedDayKey
-                    if (dayKey != null) {
-                        lifecycleScope.launch(Dispatchers.IO) {
-                            viewModel.loadBucket(TimelineViewModel.monthBucketKey(LocalDate.parse(dayKey)))
-                        }
-                    }
+                    recoverMissingAssetTarget(assetId)
                     return
                 }
 
@@ -853,7 +954,7 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
                 // Hold scroll-suppress through focus scale so Leanback cannot inch the page.
                 // Keep allowScrollAdjust=false until unlock so bindDays cannot yank focus away.
                 rv.postDelayed({
-                    if (!isAdded) return@postDelayed
+                    if (!isAdded || recyclerView !== rv) return@postDelayed
                     viewModel.leaveOffAllowScrollAdjust = true
                     finishResumeFocusLock()
                 }, TimelineLeaveOff.MOSAIC_FOCUS_LOCK_RELEASE_MS)
@@ -862,19 +963,104 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
             TimelineLeaveOff.Target.None -> Unit
         }
 
-        // First entry: wait for days + memories, then land on first memory (or mosaic).
-        if (viewModel.days.value.isEmpty()) return
-        if (!viewModel.memoriesReady.value) return
+        // Optional memories never block photos that are already ready for D-pad navigation.
+        if (!TimelineRestorePolicy.hasFocusableContent(adapter.hasMemoriesRow(), adapter.firstAssetId() != null)) {
+            finishResumeFocusLock()
+            if (statusView?.visibility == View.VISIBLE) retryButton?.requestFocus()
+            return
+        }
 
         selectionRestored = true
         finishResumeFocusLock()
+        val ownerView = recyclerView
         Handler(Looper.getMainLooper()).postDelayed({
-            if (!isAdded || isBrowseShowingHeaders()) {
+            if (!isAdded || recyclerView !== ownerView) return@postDelayed
+            if (isBrowseShowingHeaders()) {
                 selectionRestored = false
                 return@postDelayed
             }
             focusInitialEntry()
         }, 100)
+    }
+
+    private fun recoverMissingAssetTarget(assetId: String) {
+        finishResumeFocusLock()
+        // The adapter can lag the ViewModel by one diff/layout. Do not re-fetch known data.
+        if (viewModel.bucketKeyForAsset(assetId) != null) return
+        if (restoreFailedAssetId == assetId) {
+            if (statusView?.visibility == View.VISIBLE) retryButton?.requestFocus()
+            return
+        }
+        if (restoreTargetJob?.isActive == true && restoreTargetAssetId == assetId) return
+        val month = viewModel.lastSelectedDayKey?.let { day ->
+            runCatching { TimelineViewModel.monthBucketKey(LocalDate.parse(day)) }.getOrNull()
+        }
+        val bucketKey = viewModel.lastSelectedBucketKey?.takeIf { key -> viewModel.buckets.value.any { it.timeBucket == key } }
+            ?: month?.let(viewModel::resolveBucketKey)
+        if (bucketKey == null) {
+            // Only a completed, successful index can establish that this month disappeared.
+            if (!viewModel.initialLoadComplete.value || viewModel.isLoading.value) return
+            if (viewModel.error.value != null) {
+                preserveFailedRestoreTarget(assetId)
+            } else {
+                forgetMissingAssetTarget(assetId)
+                restoreSelectionIfNeeded()
+            }
+            return
+        }
+
+        val ownerView = recyclerView ?: return
+        restoreTargetJob?.cancel()
+        restoreTargetAssetId = assetId
+        val job = viewLifecycleOwner.lifecycleScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val result = withContext(Dispatchers.IO) { viewModel.loadBucket(bucketKey) }
+                if (!isAdded || recyclerView !== ownerView) return@launch
+                val currentTarget = TimelineLeaveOff.resolveRestore(viewModel.leaveOffSnapshot())
+                if (currentTarget !is TimelineLeaveOff.Target.Mosaic || currentTarget.assetId != assetId) return@launch
+                val succeeded = result is Either.Right
+                val found = result.fold({ false }, { assets -> assets.any { it.id == assetId } })
+                if (TimelineRestorePolicy.shouldForgetMissingAsset(succeeded, found)) {
+                    forgetMissingAssetTarget(assetId)
+                    restoreSelectionIfNeeded()
+                } else if (!succeeded) {
+                    preserveFailedRestoreTarget(assetId)
+                } else {
+                    restoreSelectionIfNeeded()
+                }
+            } catch (cancelled: CancellationException) {
+                if (recyclerView === ownerView) finishResumeFocusLock()
+                throw cancelled
+            } finally {
+                if (restoreTargetJob === coroutineContext[Job]) {
+                    restoreTargetJob = null
+                    restoreTargetAssetId = null
+                }
+            }
+        }
+        restoreTargetJob = job
+        job.start()
+    }
+
+    private fun forgetMissingAssetTarget(assetId: String) {
+        if (viewModel.pendingResumeAssetId == assetId) viewModel.pendingResumeAssetId = null
+        if (viewModel.lastSelectedAssetId == assetId) {
+            viewModel.lastSelectedAssetId = null
+            viewModel.lastSelectedDayKey = null
+        }
+        restoreFailedAssetId = null
+        selectionRestored = false
+        finishResumeFocusLock()
+    }
+
+    private fun preserveFailedRestoreTarget(assetId: String) {
+        restoreFailedAssetId = assetId
+        // Stop forcing a failed restore, but keep its target until retry or deliberate navigation.
+        if (viewModel.pendingResumeAssetId == assetId) viewModel.pendingResumeAssetId = null
+        viewModel.lastSelectedAssetId = assetId
+        selectionRestored = true
+        finishResumeFocusLock()
+        if (statusView?.visibility == View.VISIBLE) retryButton?.requestFocus()
     }
 
     private fun isBrowseShowingHeaders(): Boolean =
@@ -895,7 +1081,7 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
             if (adapter.focusFirstMemory(rv)) return
             rv.scrollToPosition(0)
             rv.post {
-                if (!isAdded) return@post
+                if (!isAdded || recyclerView !== rv) return@post
                 if (adapter.focusFirstMemory(rv)) return@post
                 adapter.firstAssetId()?.let {
                     focusNavigator?.focusAsset(it, adjustScroll = true)
@@ -923,11 +1109,11 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
             ?: return false
         val next = viewModel.nextOlderUnloadedBucket(dayKey) ?: return false
         loadingNextBucket = true
-        lifecycleScope.launch(Dispatchers.IO) {
-            viewModel.loadBucket(next.timeBucket)
-            withContext(Dispatchers.Main) {
-                loadingNextBucket = false
-            }
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            withTimelineViewLoad(rv, { recyclerView },
+                load = { viewModel.loadBucket(next.timeBucket) },
+                finished = { loadingNextBucket = false }
+            )
         }
         return true
     }
@@ -938,39 +1124,21 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
         val adapter = mosaicAdapter ?: return
         val lm = rv.layoutManager as? LinearLayoutManager ?: return
         val lastVisible = lm.findLastVisibleItemPosition()
-        val lastItem = (adapter.itemCount - 1).coerceAtLeast(0)
-        // Also treat "focused on last rows" as near-end — D-pad doesn't always scroll enough
-        // for onScrolled alone to keep loading.
+        // Count rows, not date headings: a single busy day can contain thousands of rows.
         val focusedPos = rv.findFocus()?.let { focused ->
             val id = focused.getTag(R.id.timeline_mosaic_cell_asset_id) as? String
             id?.let { adapter.positionOfAsset(it) }
         } ?: RecyclerView.NO_POSITION
-        val remainingFromVisible =
-            if (lastVisible != RecyclerView.NO_POSITION) {
-                adapter.remainingDayHeadersFrom(lastVisible)
-            } else {
-                Int.MAX_VALUE
-            }
-        val remainingFromFocus =
-            if (focusedPos != RecyclerView.NO_POSITION) {
-                adapter.remainingDayHeadersFrom(focusedPos)
-            } else {
-                Int.MAX_VALUE
-            }
-        val nearEnd = remainingFromVisible <= 2 ||
-            remainingFromFocus <= 2 ||
-            (lastVisible != RecyclerView.NO_POSITION && lastVisible >= (lastItem - 4).coerceAtLeast(0)) ||
-            (focusedPos != RecyclerView.NO_POSITION && focusedPos >= (lastItem - 4).coerceAtLeast(0))
-        if (!nearEnd) return
+        if (!TimelineLoadPolicy.nearEnd(lastVisible, focusedPos, adapter.itemCount)) return
 
         // Extend farther back in time — never fill newest-end gaps while at the oldest end.
         val next = viewModel.nextOlderUnloadedBucket() ?: return
         loadingNextBucket = true
-        lifecycleScope.launch(Dispatchers.IO) {
-            viewModel.loadBucket(next.timeBucket)
-            withContext(Dispatchers.Main) {
-                loadingNextBucket = false
-            }
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            withTimelineViewLoad(rv, { recyclerView },
+                load = { viewModel.loadBucket(next.timeBucket) },
+                finished = { loadingNextBucket = false }
+            )
         }
     }
 
@@ -987,11 +1155,11 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
             ?: return false
         val next = viewModel.nextNewerUnloadedBucket(dayKey) ?: return false
         loadingNewerBucket = true
-        lifecycleScope.launch(Dispatchers.IO) {
-            viewModel.loadBucket(next.timeBucket)
-            withContext(Dispatchers.Main) {
-                loadingNewerBucket = false
-            }
+        viewLifecycleOwner.lifecycleScope.launch(Dispatchers.IO) {
+            withTimelineViewLoad(rv, { recyclerView },
+                load = { viewModel.loadBucket(next.timeBucket) },
+                finished = { loadingNewerBucket = false }
+            )
         }
         return true
     }
@@ -1013,6 +1181,14 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
             val initialAssets = viewModel.assetsAroundBucket(bucketKey)
             if (initialAssets.isEmpty()) return@launch
 
+            // Slideshow entries may outlive the bounded timeline month cache. Keep only
+            // their return coordinates here, so Back can reload the exact evicted month.
+            val sliderPositions = java.util.concurrent.ConcurrentHashMap<String, Pair<String, String>>()
+            initialAssets.forEach { asset ->
+                viewModel.bucketKeyForAsset(asset.id)?.let { key ->
+                    sliderPositions[asset.id] = asset.localCaptureDate().toString() to key
+                }
+            }
             val sliderItems = initialAssets.pmap { it.toSliderItemViewHolder() }
             val startIndex = sliderItems.indexOfFirst { it.ids().contains(assetId) }.coerceAtLeast(0)
 
@@ -1029,6 +1205,7 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
                 lastBucketKey = next.timeBucket
                 val items = viewModel.bucketAssets.value[next.timeBucket].orEmpty()
                     .filter { it.id !in knownIds }
+                    .onEach { asset -> sliderPositions[asset.id] = asset.localCaptureDate().toString() to next.timeBucket }
                     .pmap { it.toSliderItemViewHolder() }
                 LoadMoreResult(items, items.isNotEmpty() && viewModel.nextBucketAfter(next.timeBucket) != null)
             }
@@ -1049,7 +1226,9 @@ class TimelineFragment : BrandedSupportFragment(), BrowseSupportFragment.MainFra
                         viewModel.applyLeaveOffSnapshot(
                             TimelineLeaveOff.afterOpeningMosaic(item.mainItem.id)
                         )
-                        viewModel.rememberSelectionByAssetId(item.mainItem.id)
+                        sliderPositions[item.mainItem.id]?.let { (day, month) ->
+                            viewModel.rememberSelection(day, item.mainItem.id, month)
+                        } ?: viewModel.rememberSelectionByAssetId(item.mainItem.id)
                     },
                     animationSpeedMillis = PreferenceManager.get(SLIDER_ANIMATION_SPEED),
                     maxCutOffHeight = PreferenceManager.get(SLIDER_MAX_CUT_OFF_HEIGHT),

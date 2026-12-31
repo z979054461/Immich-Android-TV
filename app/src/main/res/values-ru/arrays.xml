@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="glide_transformation_labels">
+        <item>По центру без обрезки (сохранить пропорции)</item>
+        <item>Обрезать по центру (заполнить экран)</item>
+        <item>Обрезать по центру с ограничением (максимальный процент обрезки)</item>
+    </string-array>
+</resources>

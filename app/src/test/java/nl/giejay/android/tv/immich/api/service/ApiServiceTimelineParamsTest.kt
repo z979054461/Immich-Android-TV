@@ -23,7 +23,7 @@ class ApiServiceTimelineParamsTest {
 
     @Test
     fun `getTimeBucket sends timeBucket order visibility and withPartners query params`() {
-        val method = ApiService::class.java.methods.first { it.name == "getTimeBucket" }
+        val method = ApiService::class.java.methods.first { it.name == "getTimeBucketByTimestamp" }
 
         val queryParamNames = method.parameterAnnotations
             .flatMap { it.toList() }

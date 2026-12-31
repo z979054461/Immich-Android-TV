@@ -15,11 +15,6 @@
   -->
 
 <resources>
-
-
-    <!-- Strings for the "No Firebase" screen -->
-    <string name="no_firebase_title">Firebase не настроен</string>
-    <string name="no_firebase_body">Firebase не настроен для этого приложения. Это означает, что функции, зависящие от аккаунта, недоступны, а прогресс просмотра сохраняется локально. Чтобы включить функции Firebase, обратитесь к файлу readme.</string>
     <string name="continue_text">Продолжить</string>
 
     <!-- Menus -->
@@ -44,7 +39,7 @@
     <string name="default_home_screen_channel_description">Пример канала домашнего экрана по умолчанию</string>
 
     <!-- Content types -->
-    <string name="content_type_season_episode">Сезон %s Серия %s</string>
+    <string name="content_type_season_episode">Сезон %1$s Серия %2$s</string>
     <string name="content_type_movie">Фильм</string>
     <string name="content_type_clip">Клип</string>
 
@@ -79,7 +74,6 @@
     <string name="server">Сервер</string>
     <string name="screensaver">Заставка\n</string>
     <string name="debug">Отладка</string>
-    <string name="donate">Пожертвовать</string>
     <string name="use_hd_thumbnails">Использовать миниатюры высокого разрешения</string>
     <string name="use_hd_thumbnails_text">Использовать миниатюры высокого разрешения вместо полноразмерных изображений. Это значительно ускорит загрузку.</string>
     <string name="show_partner_photos_in_timeline">Показывать фото партнёра на временной шкале</string>
@@ -95,13 +89,13 @@
 
     <!-- Auth by phone -->
     <string name="scan_qr_below">Сканируйте QR-код ниже</string>
-    <string name="or_enter_code_on_site">Или введите код на https://immich.giejay.nl</string>
 
     <!-- Metadata -->
     <string name="metadata">Метаданные</string>
 
     <!-- Screensaver dialogs and preferences -->
-    <string name="screensaver_set">Установить Immich как заставку</string>
+    <string name="screensaver_set">О просмотре заставки</string>
+    <string name="screensaver_preview_help">Фотозаставка доступна только для просмотра на переднем плане после разблокировки профиля. Выберите «Запустить сейчас» на этом экране. Системная заставка в фоне отключена для защиты блокировки профиля PIN-кодом.</string>
     <string name="screensaver_set_select_albums_first">Сначала выберите альбомы для отображения!</string>
     <string name="screensaver_not_possible_title">Невозможно установить заставку</string>
     <string name="screensaver_not_possible">Не удалось запустить заставку для Immich из-за недействительного имени хоста/ключа API.</string>
@@ -243,11 +237,6 @@
     <string name="could_not_load_assets">Не удалось загрузить элементы из Immich</string>
     <string name="albums_order_asset_count">Количество элементов</string>
 
-    <!-- Donate -->
-    <string name="donation_title">Пожертвование</string>
-    <string name="donation_subtitle">Разработка этого приложения требует больших усилий. Если хотите выразить признательность, вы можете пожертвовать, используя следующие варианты.</string>
-    <string name="donation_exhausted">Вы исчерпали варианты пожертвований, спасибо!</string>
-    <string name="donation_init_failed">Не удалось инициализировать сервис пожертвований</string>
 
     <!-- Ordering -->
     <string name="order_alphabetically_az">По алфавиту (А–Я)</string>

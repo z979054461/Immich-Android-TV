@@ -1,7 +1,7 @@
 package nl.giejay.android.tv.immich.api.util
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
-import okhttp3.Headers.Companion.headersOf
 import okhttp3.ResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -15,20 +15,17 @@ import retrofit2.Response
 class ApiUtilTest {
 
     @Test
-    fun `403 with required permission all body returns exact existing message and reads body once`(): Unit = runBlocking {
+    fun `403 requiring all recommends least privilege and reads body once`(): Unit = runBlocking {
         val mockBody = mock(ResponseBody::class.java)
         `when`(mockBody.string()).thenReturn("required permission: all")
 
-        val response = mock(Response::class.java) as Response<String>
-        `when`(response.code()).thenReturn(403)
-        `when`(response.errorBody()).thenReturn(mockBody)
-        `when`(response.headers()).thenReturn(headersOf())
+        val response = Response.error<String>(403, mockBody)
 
         val result = ApiUtil.executeAPICall(200) { response }
 
         assertTrue(result.isLeft())
         assertEquals(
-            "API key is missing the permission \"all\". Please adapt your permissions in the Immich web interface.",
+            "API key lacks a required permission. Grant only the read permissions needed by this screen.",
             (result as arrow.core.Either.Left).value
         )
         verify(mockBody, times(1)).string()
@@ -39,10 +36,7 @@ class ApiUtilTest {
         val mockBody = mock(ResponseBody::class.java)
         `when`(mockBody.string()).thenReturn("some other error body")
 
-        val response = mock(Response::class.java) as Response<String>
-        `when`(response.code()).thenReturn(403)
-        `when`(response.errorBody()).thenReturn(mockBody)
-        `when`(response.headers()).thenReturn(headersOf())
+        val response = Response.error<String>(403, mockBody)
 
         val result = ApiUtil.executeAPICall(200) { response }
 
@@ -53,4 +47,10 @@ class ApiUtilTest {
         )
         verify(mockBody, times(1)).string()
     }
+
+    @Test(expected = CancellationException::class)
+    fun `cancelled request is not converted to connection error`(): Unit = runBlocking {
+        ApiUtil.executeAPICall<String>(200) { throw CancellationException("test cancellation") }
+    }
+
 }

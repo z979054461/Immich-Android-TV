@@ -4,7 +4,8 @@ import android.annotation.SuppressLint
 import android.service.dreams.DreamService
 import android.view.KeyEvent
 import android.widget.Toast
-import androidx.media3.datasource.DefaultHttpDataSource
+import androidx.media3.datasource.DataSource
+import nl.giejay.android.tv.immich.api.PrivateMediaDataSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -24,26 +25,11 @@ class ScreenSaverService : DreamService(), MediaSliderListener, ScreenSaverAsset
 
     @SuppressLint("UnsafeOptInUsageError")
     override fun onDreamingStarted() {
-        ioScope = CoroutineScope(Job() + Dispatchers.IO)
-        Timber.i("Starting screensaver")
-        if (!PreferenceManager.isLoggedId()) {
-            showScreenSaverMessage(R.string.screensaver_not_possible)
-            finish()
-            return
-        }
-        val apiKey = PreferenceManager.get(API_KEY)
-        mediaSliderView = MediaSliderView(this)
-        mediaSliderView!!.setDefaultExoFactory(
-            DefaultHttpDataSource.Factory()
-                .setDefaultRequestProperties(mapOf("x-api-key" to apiKey))
-        )
-        setContentView(mediaSliderView)
-        isInteractive = true
-        ScreenSaverAssetLoader(
-            ioScope,
-            ApiClient.getClient(screenSaverApiClientConfig()),
-            this
-        ).start()
+        super.onDreamingStarted()
+        // Background dreams cannot collect a PIN and must never reveal cached private media.
+        // The foreground screensaver preview remains available after unlocking.
+        PreferenceManager.lock()
+        finish()
     }
 
     override fun onDreamingStopped() {

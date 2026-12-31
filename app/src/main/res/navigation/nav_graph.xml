@@ -18,16 +18,12 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/nav_graph"
-    app:startDestination="@id/homeFragment"
+    app:startDestination="@id/profileFragment"
     tools:ignore="UnusedNavigation">
 
     <action
         android:id="@+id/action_global_signInFragment"
         app:destination="@id/authFragment" />
-
-    <action
-        android:id="@+id/action_global_signInByPhoneFragment"
-        app:destination="@id/authByPhoneFragment" />
 
     <action
         android:id="@+id/action_global_homeFragment"
@@ -136,34 +132,20 @@
 
 
     <fragment
+        android:id="@+id/profileFragment"
+        android:name="nl.giejay.android.tv.immich.auth.ProfileFragment"
+        android:label="Profiles" />
+
+    <fragment
+        android:id="@+id/serverSettingsFragment"
+        android:name="nl.giejay.android.tv.immich.auth.ServerSettingsFragment"
+        android:label="@string/enrollment_server_settings" />
+
+    <fragment
         android:id="@+id/authFragment"
-        android:name="nl.giejay.android.tv.immich.auth.AuthFragmentStep1"
-        android:label="Authentication">
-        <action
-            android:id="@+id/action_auth_to_auth_2"
-            app:destination="@id/authFragmentStep2" />
-
-        <action
-            android:id="@+id/action_auth_to_auth_by_phone"
-            app:destination="@id/authByPhoneFragment" />
-    </fragment>
-
-
-    <fragment
-        android:id="@+id/donateFragment"
-        android:name="nl.giejay.android.tv.immich.shared.donate.DonateFragment"
-        android:label="Donate">
-    </fragment>
-
-    <fragment
-        android:id="@+id/authFragmentStep2"
         android:name="nl.giejay.android.tv.immich.auth.AuthFragmentStep2"
-        android:label="Authentication"></fragment>
-
-    <fragment
-        android:id="@+id/authByPhoneFragment"
-        android:name="nl.giejay.android.tv.immich.auth.AuthByPhoneFragment"
-        android:label="Authentication"></fragment>
+        android:label="Authentication">
+    </fragment>
 
     <!--    <fragment-->
     <!--        android:id="@+id/playbackErrorFragment"-->
@@ -221,9 +203,6 @@
         <action
             android:id="@+id/action_homeFragment_to_photo_slider"
             app:destination="@id/photoSlider" />
-        <action
-            android:id="@+id/action_home_to_donate"
-            app:destination="@id/donateFragment" />
     </fragment>
 
     <dialog
@@ -259,18 +238,12 @@
     </dialog>
 
     <fragment
+        android:id="@+id/connectionDiagnosticsFragment"
+        android:name="nl.giejay.android.tv.immich.diagnostics.ConnectionDiagnosticsFragment"
+        android:label="@string/diagnostics_title" />
+
+    <fragment
         android:id="@+id/viewSettings"
         android:name="nl.giejay.android.tv.immich.settings.PrefSettingsFragment"
         android:label="ViewSettings"></fragment>
-
-    <fragment
-        android:id="@+id/noFirebaseFragment"
-        android:name="nl.giejay.android.tv.immich.auth.AuthByPhoneFragment"
-        android:label="NoFirebaseFragment">
-        <action
-            android:id="@+id/action_noFirebaseFragment_to_browseFragment"
-            app:destination="@id/homeFragment"
-            app:popUpTo="@id/noFirebaseFragment"
-            app:popUpToInclusive="true" />
-    </fragment>
 </navigation>

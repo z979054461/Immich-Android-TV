@@ -1,6 +1,7 @@
 package nl.giejay.android.tv.immich.settings
 
 import android.os.Bundle
+import androidx.core.os.BundleCompat
 import androidx.navigation.fragment.findNavController
 import androidx.preference.ListPreference
 import androidx.preference.Preference
@@ -28,7 +29,9 @@ class MetaDataItemInnerCustomizerFragment : SettingsScreenFragment.SettingsInner
         val bundle = requireArguments()
         val allItems = MetaDataConverter.metaDataListFromJson(bundle.getString("meta_data_items")!!)
         val metaDataItem = MetaDataConverter.metaDataFromJson(bundle.getString("meta_data_item")!!)
-        val screen = bundle.getSerializable("screen") as MetaDataScreen
+        val screen = requireNotNull(
+            BundleCompat.getSerializable(bundle, "screen", MetaDataScreen::class.java)
+        )
 
         // set order
         val entries: List<String> = List(allItems.size) { it + 1 }.map { it.toString() }

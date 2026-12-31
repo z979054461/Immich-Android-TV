@@ -2,35 +2,20 @@ package nl.giejay.android.tv.immich.shared.prefs;
 
 import android.app.AlertDialog
 import android.content.Context
-import android.content.Intent
 import android.content.SharedPreferences
-import android.os.Build
-import android.view.LayoutInflater
-import android.view.View
-import android.widget.ImageView
-import android.widget.TextView
 import android.widget.Toast
 import androidx.navigation.NavController
 import androidx.preference.ListPreference
 import androidx.preference.Preference
-import com.github.alexzhirkevich.customqrgenerator.QrData
-import com.github.alexzhirkevich.customqrgenerator.vector.QrCodeDrawable
 import nl.giejay.android.tv.immich.ImmichApplication
 import nl.giejay.android.tv.immich.R
 import nl.giejay.android.tv.immich.album.AlbumFragmentDirections
 import nl.giejay.android.tv.immich.album.SelectionType
-import nl.giejay.android.tv.immich.homescreenchannels.HomeScreenChannelManager
 import nl.giejay.android.tv.immich.screensaver.ScreenSaverType
 import nl.giejay.android.tv.immich.security.ApiKeyCipher
 import nl.giejay.mediaslider.transformations.GlideTransformations
 
 // general
-data object DISABLE_SSL_VERIFICATION : BooleanPref(false,
-    ImmichApplication.appContext!!.getString(R.string.disable_ssl),
-    ImmichApplication.appContext!!.getString(R.string.disable_ssl_text)) {
-    override fun key() = "disableSSLVerification"
-}
-
 data object API_KEY : StringPref("",
     ImmichApplication.appContext!!.getString(R.string.api_key_text),
     ImmichApplication.appContext!!.getString(R.string.api_key_text)) {
@@ -63,20 +48,15 @@ data object HOST_NAME : StringPref("",
 }
 
 // screensaver
-private val SCREENSAVER_SETTINGS = "android.settings.DREAM_SETTINGS"
-
+// Background photo screensavers would bypass the profile PIN. Explain the supported preview instead.
 data object SCREENSAVER_SET : ActionPref(null, ImmichApplication.appContext!!.getString(R.string.screensaver_set),
-    ImmichApplication.appContext!!.getString(R.string.screensaver_set),
-    { context, navController ->
-        if (PreferenceManager.get(SCREENSAVER_TYPE) == ScreenSaverType.ALBUMS && PreferenceManager.get(SCREENSAVER_ALBUMS).isEmpty()) {
-            Toast.makeText(
-                context,
-                context.getString(R.string.screensaver_set_select_albums_first),
-                Toast.LENGTH_SHORT
-            ).show()
-        } else {
-            startScreenSaverIntent(context)
-        }
+    ImmichApplication.appContext!!.getString(R.string.screensaver_preview_help),
+    { context, _ ->
+        AlertDialog.Builder(context)
+            .setTitle(R.string.screensaver_set)
+            .setMessage(R.string.screensaver_preview_help)
+            .setPositiveButton(R.string.close) { dialog, _ -> dialog.dismiss() }
+            .show()
         true
     })
 
@@ -94,39 +74,6 @@ data object SCREENSAVER_START_NOW : ActionPref("screensaver_start_now", ImmichAp
         }
         true
     })
-
-private fun startScreenSaverIntent(context: Context) {
-    // Check if the daydream intent is available - some devices (e.g. NVidia Shield) do not support it
-    var intent = Intent(SCREENSAVER_SETTINGS);
-    if (!intentAvailable(intent, context)) {
-        // Try opening the daydream settings activity directly: https://gist.github.com/reines/bc798a2cb539f51877bb279125092104
-        intent = Intent(Intent.ACTION_MAIN).setClassName(
-            "com.android.tv.settings",
-            "com.android.tv.settings.device.display.daydream.DaydreamActivity"
-        );
-        if (!intentAvailable(intent, context) || Build.MANUFACTURER == "Google") {
-            val layoutInflater =
-                context.getSystemService(Context.LAYOUT_INFLATER_SERVICE) as LayoutInflater
-            val inflate: View = layoutInflater.inflate(R.layout.screensaver_adb, null)
-            val dialog = AlertDialog.Builder(context)
-                .setTitle(R.string.screensaver_not_possible_title)
-                .create()
-            dialog.setView(inflate)
-            dialog.setButton(AlertDialog.BUTTON_NEGATIVE, ImmichApplication.appContext!!.getString(R.string.close)) { d, _ ->
-                d.dismiss()
-            }
-            return dialog.show()
-        }
-        context.startActivity(intent);
-    }
-
-}
-
-private fun intentAvailable(intent: Intent, context: Context): Boolean {
-    val manager = context.packageManager;
-    val infos = manager.queryIntentActivities(intent, 0);
-    return infos.isNotEmpty()
-}
 
 data object SCREENSAVER_INTERVAL : IntListPref(3,
     ImmichApplication.appContext!!.getString(R.string.interval),
@@ -203,33 +150,6 @@ data object SCREENSAVER_TYPE : EnumByTitlePref<ScreenSaverType>(ScreenSaverType.
     }
 }
 
-// home screen channels
-data object ENABLE_HOME_SCREEN_CHANNELS : BooleanPref(true,
-    ImmichApplication.appContext!!.getString(R.string.enable_home_screen_channels),
-    ImmichApplication.appContext!!.getString(R.string.enable_home_screen_channels_desc))
-
-data object CHANNEL_ALBUMS : StringSetPref(mutableSetOf(),
-    ImmichApplication.appContext!!.getString(R.string.set_albums_home_screen_channels),
-    ImmichApplication.appContext!!.getString(R.string.set_albums_home_screen_channels_desc)) {
-    override fun onClick(context: Context, controller: NavController): Boolean {
-        controller.navigate(
-            AlbumFragmentDirections.actionGlobalAlbumFragment(
-                true,
-                SelectionType.SET_CHANNEL_ALBUMS.toString(),
-                "home_screen_channels"
-            )
-        )
-        return true
-    }
-}
-
-data object CHANNEL_REFRESH_NOW : ActionPref(null, ImmichApplication.appContext!!.getString(R.string.home_screen_channels_refresh_now),
-    ImmichApplication.appContext!!.getString(R.string.home_screen_channels_refresh_now_desc),
-    { _, _ ->
-        HomeScreenChannelManager.scheduleRefresh("manual")
-        true
-    })
-
 // slider/viewer
 data object SLIDER_INTERVAL : IntListPref(6,
     ImmichApplication.appContext!!.getString(R.string.interval_slideshow),
@@ -279,6 +199,10 @@ data object SLIDER_ONLY_USE_THUMBNAILS : BooleanPref(true,
 data object SLIDER_MERGE_PORTRAIT_PHOTOS : BooleanPref(true,
     ImmichApplication.appContext!!.getString(R.string.merge_portrait_photos),
     ImmichApplication.appContext!!.getString(R.string.merge_portrait_photos_desc))
+
+data object SLIDER_SMART_PORTRAIT_PAIRING : BooleanPref(false,
+    ImmichApplication.appContext!!.getString(R.string.smart_portrait_pairing),
+    ImmichApplication.appContext!!.getString(R.string.smart_portrait_pairing_desc))
 
 data object SLIDER_MAX_CUT_OFF_WIDTH : IntSeekbarPref(20,
     ImmichApplication.appContext!!.getString(R.string.safe_center_crop_max_cutoff_height),
@@ -436,47 +360,11 @@ data object ALL_ASSETS_SORTING : EnumByTitlePref<PhotosOrder>(PhotosOrder.NEWEST
 }
 
 // other
-data object DEBUG_MODE : BooleanPref(false,
-    ImmichApplication.appContext!!.getString(R.string.enable_debug_mode),
-    ImmichApplication.appContext!!.getString(R.string.enable_debug_mode_desc))
-
 data object LOAD_BACKGROUND_IMAGE : BooleanPref(true,
     ImmichApplication.appContext!!.getString(R.string.load_selected_item_as_background),
     ImmichApplication.appContext!!.getString(R.string.load_selected_item_as_background_desc))
 
 data object HIDDEN_HOME_ITEMS : StringSetPref(emptySet(), "", "")
-
-data object USER_ID : ActionPref(null, ImmichApplication.appContext!!.getString(R.string.user_id),
-    ImmichApplication.appContext!!.getString(R.string.user_id_desc),
-    { context, _ ->
-        val userId = PreferenceManager.get(USER_ID)
-        if (userId.isNotEmpty()) {
-            val layoutInflater = LayoutInflater.from(context)
-            val view = layoutInflater.inflate(R.layout.dialog_user_id_qr, null)
-            val qrImageView = view.findViewById<ImageView>(R.id.qrCode)
-            val userIdTextView = view.findViewById<TextView>(R.id.userIdText)
-
-            userIdTextView.text = userId
-            val data = QrData.Text(userId)
-            qrImageView.setImageDrawable(QrCodeDrawable(data))
-
-            AlertDialog.Builder(context)
-                .setView(view)
-                .setPositiveButton(R.string.close) { dialog, _ -> dialog.dismiss() }
-                .show()
-        }
-        true
-    }) {
-    override fun key() = "user_id"
-
-    override fun getValue(sharedPreferences: SharedPreferences): String {
-        return sharedPreferences.getString(key(), "") ?: ""
-    }
-
-    override fun save(sharedPreferences: SharedPreferences, value: String) {
-        sharedPreferences.edit().putString(key(), value).apply()
-    }
-}
 
 // seasonal/random/recents
 data object SIMILAR_ASSETS_YEARS_BACK : IntListPref(10,
@@ -521,6 +409,7 @@ data object ViewSlideshowDisplayPrefScreen : PrefScreen(ImmichApplication.appCon
             SLIDER_DPAD_SEEK_IN_VIDEO,
             SLIDER_LOAD_EDITED_PHOTO,
             SLIDER_MERGE_PORTRAIT_PHOTOS,
+            SLIDER_SMART_PORTRAIT_PAIRING,
             SLIDER_GLIDE_TRANSFORMATION
         ))
     )
@@ -630,22 +519,6 @@ data object ScreensaverPrefScreen : PrefScreen(ImmichApplication.appContext!!.ge
         )
     )
 )
-
-data object HomeScreenChannelsPrefScreen : PrefScreen(ImmichApplication.appContext!!.getString(R.string.home_screen_channels_settings), "home_screen_channels",
-    listOf(
-        PrefCategory("",
-            listOf(
-                ENABLE_HOME_SCREEN_CHANNELS,
-                CHANNEL_ALBUMS,
-                CHANNEL_REFRESH_NOW)
-        )
-    )
-)
-
-data object DebugPrefScreen : PrefScreen(ImmichApplication.appContext!!.getString(R.string.debug_settings), "debug",
-    children = listOf(PrefCategory("", listOf(DEBUG_MODE, USER_ID))), { prefManager ->
-        prefManager.findPreference<Preference>(USER_ID.key())?.summary = PreferenceManager.get(USER_ID)
-    })
 
 data class AlbumDetailsSettingsScreen(val albumId: String,
                                       val albumName: String) : PrefScreen(ImmichApplication.appContext!!.getString(R.string.settings_for, albumName),

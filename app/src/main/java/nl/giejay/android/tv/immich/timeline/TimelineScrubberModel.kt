@@ -86,7 +86,7 @@ object TimelineScrubberModel {
 
         for (segment in oldestFirst) {
             if (previousLabeled != null) {
-                if (previousLabeled!!.year != segment.year &&
+                if (previousLabeled.year != segment.year &&
                     verticalSpanWithoutLabel > minYearLabelPx
                 ) {
                     verticalSpanWithoutLabel = 0.0

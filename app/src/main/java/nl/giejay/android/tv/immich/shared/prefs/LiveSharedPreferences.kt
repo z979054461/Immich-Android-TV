@@ -53,11 +53,13 @@ class LiveSharedPreferences(private val preferences: SharedPreferences) {
         return MultiPreference(updates, preferences, keys)
     }
 
+    private fun <T, S> Pref<T, *, S>.fromSnapshot(values: Map<String, *>): T =
+        values.storedValue<S>(key())?.let { fromPrefValue(it) } ?: defaultValue
+
     fun subscribeMultiple(keys: List<Pref<*, *, *>>, onChange: (Map<String, Any?>) -> Unit) {
         return MultiPreference(updates, preferences, keys.map { it.key() }).observeForever { prefType ->
-            onChange(prefType.mapValues { entry ->
-                val find: Pref<*, *, Any> = keys.find { it.key() == entry.key } as Pref<*, *, Any>
-                entry.value?.let{ find.fromPrefValue(it)} ?: find.defaultValue
+            onChange(prefType.mapValues { (name, _) ->
+                keys.first { it.key() == name }.fromSnapshot(prefType)
             })
         }
     }

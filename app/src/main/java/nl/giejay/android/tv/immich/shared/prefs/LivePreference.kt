@@ -8,6 +8,10 @@ import io.reactivex.rxjava3.disposables.Disposable
 import io.reactivex.rxjava3.observers.DisposableObserver
 import io.reactivex.rxjava3.schedulers.Schedulers
 
+// Each SharedPreferences key has one storage type T, erased by the framework's all map.
+@Suppress("UNCHECKED_CAST")
+internal fun <T> Map<String, *>.storedValue(key: String): T? = get(key) as T?
+
 class LivePreference<T>(
     private val updates: Observable<String>,
     private val preferences: SharedPreferences,
@@ -18,14 +22,12 @@ class LivePreference<T>(
 
     private var disposable: Disposable? = null
 
-//    init {
-//        postValue(preferences.all[key] as T ?: defaultValue)
-//    }
+    private fun currentValue(): T = preferences.all.storedValue<T>(key) ?: defaultValue
 
     override fun onActive() {
         super.onActive()
         if(!ignoreInitialValue){
-            value = (preferences.all[key] as T) ?: defaultValue
+            value = currentValue()
         }
 
         disposable = updates.filter { t -> t == key }
@@ -37,7 +39,7 @@ class LivePreference<T>(
                 }
 
                 override fun onNext(t: String) {
-                    postValue((preferences.all[t] as T) ?: defaultValue)
+                    postValue(currentValue())
                 }
 
                 override fun onError(e: Throwable) {

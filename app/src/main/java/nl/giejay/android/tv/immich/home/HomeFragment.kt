@@ -2,7 +2,6 @@ package nl.giejay.android.tv.immich.home
 
 import android.os.Bundle
 import android.view.View
-import androidx.core.os.bundleOf
 import androidx.fragment.app.Fragment
 import androidx.leanback.app.BrowseSupportFragment
 import androidx.leanback.widget.ArrayObjectAdapter
@@ -25,6 +24,7 @@ import nl.giejay.android.tv.immich.assets.RandomAssetsFragment
 import nl.giejay.android.tv.immich.assets.RecentAssetsFragment
 import nl.giejay.android.tv.immich.assets.SimilarTimeAssetsFragment
 import nl.giejay.android.tv.immich.people.PeopleFragment
+import nl.giejay.android.tv.immich.search.PhotoSearchFragment
 import nl.giejay.android.tv.immich.settings.SettingsFragment
 import nl.giejay.android.tv.immich.shared.fragment.GridFragment
 import nl.giejay.android.tv.immich.shared.prefs.HIDDEN_HOME_ITEMS
@@ -89,7 +89,7 @@ class HomeFragment : BrowseSupportFragment() {
     private fun setupUi() {
         headersState = HEADERS_ENABLED
         isHeadersTransitionOnBackEnabled = true
-        brandColor = resources.getColor(android.R.color.black)
+        brandColor = requireContext().getColor(R.color.tv_background)
         // First page is Timeline, which never shows a Browse title.
         title = ""
         showTitle(false)
@@ -135,10 +135,11 @@ class HomeFragment : BrowseSupportFragment() {
             Header(ImmichApplication.appContext!!.getString(R.string.timeline)) { TimelineFragment() },
             Header(ImmichApplication.appContext!!.getString(R.string.albums)) {
                 AlbumFragment().apply {
-                    arguments = bundleOf("selectionMode" to false)
+                    arguments = Bundle().apply { putBoolean("selectionMode", false) }
                 }
             },
             Header(ImmichApplication.appContext!!.getString(R.string.photos)) { AllAssetFragment() },
+            Header(ImmichApplication.appContext!!.getString(R.string.search_filters)) { PhotoSearchFragment() },
             Header(ImmichApplication.appContext!!.getString(R.string.random)) { RandomAssetsFragment() },
             Header(ImmichApplication.appContext!!.getString(R.string.people)) { PeopleFragment() },
             Header(ImmichApplication.appContext!!.getString(R.string.recent)) { RecentAssetsFragment() },

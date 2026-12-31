@@ -1,162 +1,183 @@
-name: Create Release on Tag
+name: Android release
 
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['v*.*.*-private']
   workflow_dispatch:
     inputs:
-      releaseName:
-        description: 'Release name/version (leave empty to use current version from build.gradle)'
-        required: false
-        default: ''
-      increaseVersion:
-        description: 'Increase versionCode'
+      publish_release:
+        description: Publish to GitHub Releases after packaging
         required: false
         type: boolean
-        default: true
-      publishPlayStore:
-        description: 'Publish to Google Play Store'
-        required: false
-        type: boolean
-        default: true
-      publishGitHub:
-        description: 'Publish to GitHub Release'
-        required: false
-        type: boolean
-        default: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: immich-tv-release
+  cancel-in-progress: false
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
+  checks:
+    if: >-
+      github.repository == 'z979054461/Immich-Android-TV' &&
+      (github.ref_type == 'tag' || github.ref_name == github.event.repository.default_branch ||
+       github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/private-selfhosted')
+    uses: ./.github/workflows/android.yml
+    with:
+      for_release: true
+
+  package:
+    needs: checks
+    runs-on: ubuntu-24.04
+    environment: release
+    timeout-minutes: 15
+    outputs:
+      kind: ${{ steps.package.outputs.kind }}
+    env:
+      STEM: ${{ needs.checks.outputs.stem }}
+      TAG: ${{ needs.checks.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: 'recursive'
+          persist-credentials: false
           fetch-depth: 0
-
-      - name: Extract version and update if needed
-        id: version
+      - name: Check target commit and generate release notes
         run: |
-          GRADLE_FILE="app/build.gradle"
-          CURRENT_VERSION=$(grep 'versionName' "$GRADLE_FILE" | grep -o '".*"' | sed 's/"//g' | head -1)
-          CURRENT_CODE=$(grep 'versionCode' "$GRADLE_FILE" | head -1 | grep -o '[0-9]\+')
-          
-          RELEASE_NAME="${{ inputs.releaseName }}"
-          if [ -z "$RELEASE_NAME" ]; then
-            RELEASE_NAME="$CURRENT_VERSION"
+          set -euo pipefail
+          if git show-ref --verify --quiet "refs/tags/$TAG"; then
+            [[ "$(git rev-list -n1 "refs/tags/$TAG")" == "$(git rev-parse HEAD)" ]] || {
+              echo "::error::Existing tag points to a different commit"
+              exit 1
+            }
+          elif [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            echo "::error::Release tag is missing"
+            exit 1
           fi
-          
-          NEW_CODE=$CURRENT_CODE
-          if [ "${{ inputs.increaseVersion }}" = "true" ]; then
-            NEW_CODE=$((CURRENT_CODE + 1))
-            sed -i "s/versionName \".*\"/versionName \"$RELEASE_NAME\"/" "$GRADLE_FILE"
-            sed -i "s/versionCode $CURRENT_CODE/versionCode $NEW_CODE/" "$GRADLE_FILE"
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add "$GRADLE_FILE"
-            git commit -m "Create new release: $RELEASE_NAME ($NEW_CODE)"
-            git push origin HEAD:${{ github.ref }}
-          fi
-          
-          echo "release_name=$RELEASE_NAME" >> $GITHUB_OUTPUT
-          echo "version_code=$NEW_CODE" >> $GITHUB_OUTPUT
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+          python3 scripts/release_notes.py --tag "$TAG" > "$RUNNER_TEMP/notes.md"
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
-          distribution: 'temurin'
-          java-version: '17'
-
-      - name: google-services.json and extra strings file
-        env:
-          GOOGLE_SERVICES_BASE64: ${{secrets.GOOGLE_SERVICES_BASE64}}
-          STRINGS_OTHER_BASE64: ${{secrets.STRINGS_OTHER}}
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-candidates
+          path: candidates
+          digest-mismatch: error
+      - name: Set up signing tools
         run: |
-          echo $GOOGLE_SERVICES_BASE64 | base64 --decode > ./app/google-services.json
-          echo $STRINGS_OTHER_BASE64 | base64 --decode > ./app/src/main/res/values/strings_other.xml
-
-      - name: Decode Keystore
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          if [[ ! -x "$tools/apksigner" ]]; then
+            sdkmanager --install 'build-tools;36.0.0'
+          fi
+          echo "APKSIGNER=$tools/apksigner" >> "$GITHUB_ENV"
+          if ! command -v apkanalyzer; then
+            echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          fi
+      - name: Sign audited Release or verify fallback Debug
+        id: package
         env:
-          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-        run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > release-keystore.jks
-
-      - name: Build signed APK and AAB
-        env:
-          RELEASE_KEYSTORE_PATH: ${{ github.workspace }}/release-keystore.jks
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
           RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease bundleRelease
-
-      - name: Get commit messages since last release
-        id: get_commits
-        run: |
-          LAST_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null || echo "")
-          echo "Last tag: $LAST_TAG"
-          if [ -z "$LAST_TAG" ]; then
-            echo "No previous tag found. Getting all commits."
-            git log --pretty=format:'%h %s' | awk '!/^[0-9a-f]+ Create new release:/ && !/^[0-9a-f]+ Initial plan$/' > commits.txt
-            git log --pretty=format:'%s' | awk '!/^Create new release:/ && !/^Initial plan$/' > commits_playstore.txt
-          else
-            echo "Previous tag: $LAST_TAG"
-            git log "$LAST_TAG"..HEAD --pretty=format:'%h %s' | awk '!/^[0-9a-f]+ Create new release:/ && !/^[0-9a-f]+ Initial plan$/' > commits.txt
-            git log "$LAST_TAG"..HEAD --pretty=format:'%s' | awk '!/^Create new release:/ && !/^Initial plan$/' > commits_playstore.txt
-          fi
-
-      - name: Set release notes
-        id: set_release_notes
-        run: |
-          {
-            echo "value<<EOF"
-            cat commits.txt
-            echo "EOF"
-          } >> "$GITHUB_OUTPUT"
-          echo "Release Notes:"
-          cat commits.txt
-
-      - name: Prepare Play Store release notes
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publishPlayStore }}
-        run: |
-          mkdir -p play-whatsnew
-          python3 - <<'PY'
-          from pathlib import Path
-
-          notes = Path("commits_playstore.txt").read_text()
-          Path("play-whatsnew/whatsnew-en-US").write_text(notes[:500])
-          PY
-          ls -ltr app/build/outputs/bundle/release
-          ls -ltr app/build/outputs/apk/release
-
-      - name: Upload AAB to Google Play
-        uses: r0adkll/upload-google-play@v1.1.5
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publishPlayStore }}
-        with:
-          serviceAccountJsonPlainText: ${{ secrets.PLAY_STORE_SERVICE_ACCOUNT_JSON }}
-          packageName: nl.giejay.android.tv.immich
-          releaseFiles: app/build/outputs/bundle/release/app-release.aab
-          tracks: ${{ vars.PLAY_STORE_TRACK || 'production' }}
-          status: ${{ vars.PLAY_STORE_STATUS || 'completed' }}
-          whatsNewDirectory: play-whatsnew
-
-      - name: Create GitHub Release
-        if: ${{ github.event_name != 'workflow_dispatch' || inputs.publishGitHub }}
+          RELEASE_CERT_SHA256: ${{ secrets.RELEASE_CERT_SHA256 }}
+        run: python3 scripts/package_apk.py
+      - name: Verify final APK and include matching sources
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ github.event_name == 'workflow_dispatch' && steps.version.outputs.release_name || github.ref_name }}
-          VERSION_NAME: ${{ steps.version.outputs.release_name }}
-          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KIND: ${{ steps.package.outputs.kind }}
         run: |
-          if [ -n "$KEYSTORE_BASE64" ]; then
-            SIGNING_NOTE="✅ APKs are signed with the project release key."
+          set -euo pipefail
+          apk="deliverables/$STEM-$KIND.apk"
+          if [[ "$KIND" == release ]]; then
+            apkanalyzer manifest print "$apk" > "$RUNNER_TEMP/signed-manifest.xml"
+            python3 scripts/check_private_apk.py "$apk" --apk-manifest "$RUNNER_TEMP/signed-manifest.xml"
           else
-            SIGNING_NOTE="⚠️ APKs are **unsigned** (the \`RELEASE_KEYSTORE_BASE64\` secret is not configured). They must be signed before they can be installed."
+            echo '### Debug 测试包，仅供全新安装。请勿作为正式升级发布。' > deliverables/notes.md
+            echo >> deliverables/notes.md
           fi
+          cat "$RUNNER_TEMP/notes.md" >> deliverables/notes.md
+          git archive --format=zip -o "deliverables/$STEM-source.zip" HEAD
+          (cd deliverables && sha256sum "$STEM-source.zip" >> SHA256SUMS.txt)
+          echo "### $STEM-$KIND.apk" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.STEM }}-${{ steps.package.outputs.kind }}
+          path: deliverables/
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
 
-          gh release create "$TAG_NAME" \
-            --title "Immich TV $VERSION_NAME" \
-            --notes "$NOTES" \
-            --target "$GITHUB_SHA" \
-            --generate-notes \
-            app/build/outputs/apk/release/*.apk
+  publish:
+    if: >-
+      (github.event_name == 'push' && github.ref_type == 'tag') ||
+      (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
+    needs: [checks, package]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    timeout-minutes: 10
+    env:
+      TAG: ${{ needs.checks.outputs.tag }}
+      STEM: ${{ needs.checks.outputs.stem }}
+      KIND: ${{ needs.package.outputs.kind }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.STEM }}-${{ env.KIND }}
+          path: deliverables
+          digest-mismatch: error
+      - name: Attach files to a draft, then publish only a verified Release
+        working-directory: deliverables
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          sha256sum --check --strict SHA256SUMS.txt
+          apk="$STEM-$KIND.apk"
+          title="Immich TV $TAG ($KIND)"
+          assets=("$apk" "$STEM-source.zip" SHA256SUMS.txt)
+          if [[ "$KIND" == release ]]; then assets+=(SIGNING-CERT-SHA256.txt); fi
+
+          if existing=$(gh release view "$TAG" --json isDraft,name,assets,targetCommitish); then
+            if [[ "$(jq -r .isDraft <<< "$existing")" == false ]]; then
+              # A published artifact is immutable. Only an identical re-run is a success.
+              digest=$(jq -r --arg name "$apk" '.assets[] | select(.name == $name) | .digest' <<< "$existing")
+              [[ "$digest" == "sha256:$(sha256sum "$apk" | cut -d' ' -f1)" ]] || {
+                echo "::error::Release already published with different assets"
+                exit 1
+              }
+              exit 0
+            fi
+            old_title=$(jq -r .name <<< "$existing")
+            [[ "$old_title" == "$title" || "$old_title" == "Immich TV $TAG (debug)" ]] || {
+              echo "::error::Refusing to replace a different draft"
+              exit 1
+            }
+            [[ "$(jq -r .targetCommitish <<< "$existing")" == "$GITHUB_SHA" ]]
+            if [[ "$KIND" == release ]] && jq -e --arg name "$STEM-debug.apk" '.assets[] | select(.name == $name)' <<< "$existing" >/dev/null; then
+              gh release delete-asset "$TAG" "$STEM-debug.apk" --yes
+            fi
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            gh release edit "$TAG" --title "$title" --notes-file notes.md
+          else
+            flags=(--draft --target "$GITHUB_SHA")
+            if [[ "$GITHUB_REF_TYPE" == tag ]]; then flags+=(--verify-tag); fi
+            gh release create "$TAG" "${assets[@]}" "${flags[@]}" --title "$title" --notes-file notes.md
+          fi
+          files=$(gh release view "$TAG" --json assets --jq '.assets')
+          [[ "$(jq '[.[] | select(.name | ascii_downcase | endswith(".apk"))] | length' <<< "$files")" == 1 ]]
+          for file in "${assets[@]}"; do
+            digest=$(jq -r --arg name "$file" '.[] | select(.name == $name) | .digest' <<< "$files")
+            [[ "$digest" == "sha256:$(sha256sum "$file" | cut -d' ' -f1)" ]]
+          done
+          if [[ "$KIND" == release ]]; then
+            gh release edit "$TAG" --draft=false
+          else
+            echo "Debug APK attached to a draft. It cannot be served as a production update." >> "$GITHUB_STEP_SUMMARY"
+          fi

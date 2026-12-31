@@ -1,0 +1,11 @@
+gradlew text eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.yml text eol=lf
+*.py text eol=lf
+*.gradle text eol=lf
+*.toml text eol=lf
+*.properties text eol=lf
+.gitignore text eol=lf
+docs/BUILDING.md text eol=lf

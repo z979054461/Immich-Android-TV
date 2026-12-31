@@ -1,49 +1,28 @@
 package nl.giejay.android.tv.immich
 
 import android.content.Intent
-import android.net.Uri
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.IntentFilter
+import androidx.core.content.ContextCompat
 import android.os.Bundle
 import android.view.KeyEvent
-import android.widget.Toast
+import android.view.View
+import android.view.WindowManager
+import androidx.leanback.app.BackgroundManager
+import nl.giejay.mediaslider.viewmodel.MediaSliderViewModel
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelProvider
-import androidx.lifecycle.lifecycleScope
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph
 import androidx.navigation.fragment.NavHostFragment
-import arrow.core.getOrElse
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import nl.giejay.android.tv.immich.api.ApiClient
-import nl.giejay.android.tv.immich.api.ApiClientConfig
-import nl.giejay.android.tv.immich.home.HomeFragmentDirections
-import nl.giejay.android.tv.immich.homescreenchannels.ChannelDeepLinks
-import nl.giejay.android.tv.immich.homescreenchannels.DeepLinkTarget
+import nl.giejay.android.tv.immich.R
 import nl.giejay.android.tv.immich.shared.prefs.MetaDataScreen
 import nl.giejay.android.tv.immich.shared.prefs.PreferenceManager
-import nl.giejay.android.tv.immich.shared.prefs.SCREENSAVER_ANIMATE_ASSET_SLIDE
-import nl.giejay.android.tv.immich.shared.prefs.SLIDER_ANIMATION_SPEED
-import nl.giejay.android.tv.immich.shared.prefs.SLIDER_DPAD_SEEK_IN_VIDEO
-import nl.giejay.android.tv.immich.shared.prefs.SLIDER_FORCE_ORIGINAL_VIDEO
-import nl.giejay.android.tv.immich.shared.prefs.SLIDER_GLIDE_TRANSFORMATION
-import nl.giejay.android.tv.immich.shared.prefs.SLIDER_INTERVAL
-import nl.giejay.android.tv.immich.shared.prefs.SLIDER_MAX_CUT_OFF_HEIGHT
-import nl.giejay.android.tv.immich.shared.prefs.SLIDER_MAX_CUT_OFF_WIDTH
-import nl.giejay.android.tv.immich.shared.prefs.SLIDER_ONLY_USE_THUMBNAILS
-import nl.giejay.android.tv.immich.shared.prefs.SLIDER_PAN_EFFECT
-import nl.giejay.android.tv.immich.shared.prefs.SLIDER_SHOW_DATE_TOP_LEFT
-import nl.giejay.android.tv.immich.shared.prefs.SLIDER_ZOOM_EFFECT
-import nl.giejay.android.tv.immich.shared.prefs.SLIDER_ZOOM_SCROLL_PANORAMAS
-import nl.giejay.android.tv.immich.shared.util.toSliderItem
+import nl.giejay.android.tv.immich.security.LauncherEntryPolicy
 import nl.giejay.android.tv.immich.shared.viewmodel.KeyEventsViewModel
-import nl.giejay.android.tv.immich.slider.ImmichMediaSliderArgs
 import nl.giejay.mediaslider.adapter.AlignOption
-import nl.giejay.mediaslider.config.MediaSliderConfiguration
-import nl.giejay.mediaslider.model.SliderItemViewHolder
-import nl.giejay.mediaslider.viewmodel.MediaSliderViewModel
 import timber.log.Timber
-
 
 /**
  * FragmentActivity that displays the various fragments
@@ -52,13 +31,26 @@ class MainActivity : FragmentActivity() {
     private lateinit var keyEventsModel: KeyEventsViewModel
     private lateinit var navGraph: NavGraph
     private lateinit var navController: NavController
+    private var foreground = false
+    private val screenOnReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == Intent.ACTION_SCREEN_ON) PreferenceManager.expireBackgroundGrace()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
+        // Never restore authenticated fragments/back stack from process or activity recreation.
+        PreferenceManager.lock()
+        super.onCreate(null)
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
 
         Timber.i("Booting main activity")
 
         setContentView(R.layout.activity_main)
+        // Do not wake the TV just to clean up. When it wakes naturally, discard expired
+        // credentials even if the app remains in the background and its Handler timer was paused.
+        ContextCompat.registerReceiver(this, screenOnReceiver, IntentFilter(Intent.ACTION_SCREEN_ON),
+            ContextCompat.RECEIVER_NOT_EXPORTED)
 
         keyEventsModel = ViewModelProvider(this)[KeyEventsViewModel::class.java]
 
@@ -75,21 +67,70 @@ class MainActivity : FragmentActivity() {
             PreferenceManager.saveMetaData(AlignOption.RIGHT, MetaDataScreen.SCREENSAVER, screenSaverMetaDataFromOldPrefs)
         }
 
-        // guarded so a process-restore recreation (savedInstanceState != null) doesn't
-        // re-fetch and re-push a deep-linked asset into the slider a second time
-        if (savedInstanceState == null) {
-            loadDeepLinkOrStartingPage(intent.data)
-        }
+        loadStartingPage()
     }
 
-    /**
-     * MainActivity is singleTask (see the manifest), so a channel/card tap while the app is
-     * already running arrives here instead of spinning up a second instance.
-     */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        loadDeepLinkOrStartingPage(intent.data)
+        if (!LauncherEntryPolicy.permitsGrace(intent)) {
+            PreferenceManager.lock()
+            if (foreground) lockAndShowProfiles()
+        } else if (foreground && !PreferenceManager.isLoggedId()) {
+            // onNewIntent can arrive either side of onStart. A consumed grant is never renewed.
+            showForegroundEntry()
+        } else if (foreground && (PreferenceManager.activeGraceMinutes() ?: 0) == 0) {
+            lockAndShowProfiles()
+        }
+    }
+
+    override fun onStop() {
+        // Hide pixels before any background work; only a private in-memory grant may remain.
+        foreground = false
+        findViewById<View>(R.id.nav_host_fragment).visibility = View.INVISIBLE
+        PreferenceManager.suspendForBackground()
+        ViewModelProvider(this)[MediaSliderViewModel::class.java].configuration = null
+        BackgroundManager.getInstance(this).drawable = null
+        super.onStop()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        foreground = true
+        if (::navController.isInitialized) showForegroundEntry()
+    }
+
+    private fun showForegroundEntry() {
+        val container = findViewById<View>(R.id.nav_host_fragment)
+        container.visibility = View.INVISIBLE
+        if (!PreferenceManager.isLoggedId()) {
+            if (LauncherEntryPolicy.permitsGrace(intent) && PreferenceManager.resumeFromBackground()) {
+                showUnlockedHome()
+            } else {
+                lockAndShowProfiles()
+            }
+        }
+        // Never briefly reveal the old hidden graph or its pending photo/video results.
+        (supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as NavHostFragment)
+            .childFragmentManager.executePendingTransactions()
+        container.visibility = View.VISIBLE
+    }
+
+    fun lockAndShowProfiles() {
+        PreferenceManager.lock()
+        loadStartingPage()
+        // Detach old media screens before clearing their activity-scoped models.
+        (supportFragmentManager.findFragmentById(R.id.nav_host_fragment) as NavHostFragment)
+            .childFragmentManager.executePendingTransactions()
+        ViewModelProvider(this)[MediaSliderViewModel::class.java].configuration = null
+        BackgroundManager.getInstance(this).drawable = null
+    }
+
+    fun showUnlockedHome() {
+        if (!PreferenceManager.isLoggedId()) return
+        navGraph = navController.navInflater.inflate(R.navigation.nav_graph)
+        navGraph.setStartDestination(R.id.homeFragment)
+        navController.graph = navGraph
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
@@ -97,96 +138,18 @@ class MainActivity : FragmentActivity() {
         return super.onKeyDown(keyCode, event)
     }
 
-    /**
-     * Checks if the app was started with a deep link, loading it if it was
-     *
-     * If not (or the deep link is invalid), it triggers the normal starting process
-     */
-    private fun loadDeepLinkOrStartingPage(
-        uri: Uri?
-    ) {
-        // deep links from home screen channel programs/channels, see homescreenchannels.ChannelDeepLinks
-        val target = ChannelDeepLinks.parse(uri)
-        // resuming a deep link after signing in isn't supported yet - it just falls through to auth
-        if (target is DeepLinkTarget.None || !PreferenceManager.isLoggedId()) {
-            loadStartingPage()
-            return
-        }
-
-        navGraph.setStartDestination(R.id.homeFragment)
-        navController.graph = navGraph
-
-        when (target) {
-            is DeepLinkTarget.Asset -> openAssetFromDeepLink(target.assetId)
-            is DeepLinkTarget.Album -> navController.navigate(
-                HomeFragmentDirections.actionHomeFragmentToAlbumDetailsFragment(target.albumId, target.albumName)
-            )
-            DeepLinkTarget.Home, DeepLinkTarget.None -> Unit
-        }
-    }
-
-    private fun openAssetFromDeepLink(assetId: String) {
-        lifecycleScope.launch(Dispatchers.IO) {
-            val apiClient = ApiClient.getClient(ApiClientConfig.fromPrefs())
-            val asset = apiClient.getAsset(assetId).getOrElse {
-                Timber.w("Could not load deep-linked asset $assetId: $it")
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(this@MainActivity, getString(R.string.no_items_to_play), Toast.LENGTH_SHORT).show()
-                }
-                return@launch
-            }
-            val config = MediaSliderConfiguration(
-                startPosition = 0,
-                interval = PreferenceManager.get(SLIDER_INTERVAL),
-                isOnlyUseThumbnails = PreferenceManager.get(SLIDER_ONLY_USE_THUMBNAILS),
-                isVideoSoundEnable = true,
-                items = listOf(SliderItemViewHolder(asset.toSliderItem())),
-                loadMore = null,
-                animationSpeedMillis = PreferenceManager.get(SLIDER_ANIMATION_SPEED),
-                maxCutOffHeight = PreferenceManager.get(SLIDER_MAX_CUT_OFF_HEIGHT),
-                maxCutOffWidth = PreferenceManager.get(SLIDER_MAX_CUT_OFF_WIDTH),
-                glideTransformation = PreferenceManager.get(SLIDER_GLIDE_TRANSFORMATION),
-                gradiantOverlay = false,
-                enableSlideAnimation = PreferenceManager.get(SCREENSAVER_ANIMATE_ASSET_SLIDE),
-                metaDataConfig = PreferenceManager.getAllMetaData(MetaDataScreen.VIEWER),
-                zoomAndScrollPanorama = PreferenceManager.get(SLIDER_ZOOM_SCROLL_PANORAMAS),
-                zoomEffectPercent = PreferenceManager.get(SLIDER_ZOOM_EFFECT),
-                panEffectPercent = PreferenceManager.get(SLIDER_PAN_EFFECT),
-                useLargeVideoBuffer = PreferenceManager.get(SLIDER_FORCE_ORIGINAL_VIDEO),
-                dpadSeeksInVideo = PreferenceManager.get(SLIDER_DPAD_SEEK_IN_VIDEO),
-                showDateTopLeft = PreferenceManager.get(SLIDER_SHOW_DATE_TOP_LEFT)
-            )
-            withContext(Dispatchers.Main) {
-                ViewModelProvider(this@MainActivity)[MediaSliderViewModel::class.java].configuration = config
-                try {
-                    // the global action (not the homeFragment-scoped one) since the current
-                    // destination may have moved on during the network round-trip above
-                    navController.navigate(R.id.action_to_photo_slider, ImmichMediaSliderArgs(timelineView = false).toBundle())
-                } catch (e: IllegalArgumentException) {
-                    Timber.w(e, "Could not navigate to the photo slider for deep-linked asset $assetId")
-                    Toast.makeText(this@MainActivity, getString(R.string.no_items_to_play), Toast.LENGTH_SHORT).show()
-                }
-            }
-        }
-    }
-
-    /**
-     * Chooses whether to show the browse screen or the "no Firebase" notice
-     */
     private fun loadStartingPage() {
-        if (!PreferenceManager.isLoggedId()) {
-            Timber.i("Start page is authentication")
-            navGraph.setStartDestination(R.id.authFragment)
-        } else {
-            Timber.i("Start page is home")
-            navGraph.setStartDestination(R.id.homeFragment)
-        }
+        navGraph = navController.navInflater.inflate(R.navigation.nav_graph)
+        navGraph.setStartDestination(R.id.profileFragment)
 
         // Set the graph to trigger loading the start destination
         navController.graph = navGraph
     }
 
     override fun onDestroy() {
+        // Conservatively require a PIN after Activity reconstruction as well as process restart.
+        PreferenceManager.lock()
+        runCatching { unregisterReceiver(screenOnReceiver) }
         super.onDestroy()
         Timber.i("Main activity got destroyed")
     }

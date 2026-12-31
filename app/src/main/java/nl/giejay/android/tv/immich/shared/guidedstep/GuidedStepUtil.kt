@@ -1,11 +1,14 @@
 package nl.giejay.android.tv.immich.shared.guidedstep
 
 import androidx.leanback.widget.GuidedAction
+import nl.giejay.android.tv.immich.ImmichApplication
 
 object GuidedStepUtil {
+    private fun builder() = GuidedAction.Builder(checkNotNull(ImmichApplication.appContext))
+
     fun addAction(actions: MutableList<GuidedAction>, id: Long, title: String, desc: String) {
         actions.add(
-            GuidedAction.Builder()
+            builder()
                 .id(id)
                 .title(title)
                 .description(desc)
@@ -21,7 +24,7 @@ object GuidedStepUtil {
         inputType: Int
     ) {
         actions.add(
-            GuidedAction.Builder()
+            builder()
                 .id(id)
                 .title(title)
                 .descriptionEditable(true)
@@ -35,7 +38,7 @@ object GuidedStepUtil {
         actions: MutableList<GuidedAction>, id: Long, title: String, desc: String,
         checked: Boolean, checkSetId: Int = -1
     ) {
-        val guidedAction: GuidedAction = GuidedAction.Builder()
+        val guidedAction: GuidedAction = builder()
             .title(title)
             .description(desc)
             .id(id)

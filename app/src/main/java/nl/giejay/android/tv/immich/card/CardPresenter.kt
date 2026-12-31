@@ -6,6 +6,7 @@ import android.view.ContextThemeWrapper
 import android.widget.ImageView
 import androidx.leanback.widget.ImageCardView
 import com.bumptech.glide.Glide
+import nl.giejay.android.tv.immich.shared.PrivateThumbnails
 import nl.giejay.android.tv.immich.R
 import nl.giejay.android.tv.immich.shared.presenter.AbstractPresenter
 import timber.log.Timber
@@ -19,9 +20,10 @@ open class CardPresenter(context: Context, style: Int = R.style.DefaultCardTheme
 
         cardView.tag = card
         cardView.titleText = card.title
-        if (card.description != "") {
-            cardView.contentText = card.description
-        }
+        // Recycled cards must not retain another asset's description.
+        cardView.contentText = card.description
+        cardView.contentDescription = listOf(card.title, card.description)
+            .filter { !it.isNullOrBlank() }.joinToString(" · ")
         setSelected(cardView, card.selected)
     }
 
@@ -42,13 +44,19 @@ open class CardPresenter(context: Context, style: Int = R.style.DefaultCardTheme
             if(it.startsWith("http")){
                 Glide.with(context)
                     .asBitmap()
-                    .centerInside()
-                    .load(it)
+                    .centerCrop()
+                    .placeholder(R.drawable.image_placeholder)
+                    .error(R.drawable.image_placeholder)
+                    .load(PrivateThumbnails.model(it, card.thumbnailVersion))
+                    .listener(PrivateThumbnails.guard())
                     .into(cardView.mainImageView!!)
             } else {
                 cardView.mainImageView!!.scaleType = ImageView.ScaleType.CENTER_INSIDE
-                val resourceId = context.resources.getIdentifier(it, "drawable",
-                    context.packageName);
+                val resourceId = when (it) {
+                    "folder" -> R.drawable.folder
+                    "folder_up" -> R.drawable.folder_up
+                    else -> 0
+                }
                 cardView.mainImageView!!.setImageResource(resourceId)
             }
 //                .addListener(object : RequestListener<Bitmap> {
@@ -77,7 +85,10 @@ open class CardPresenter(context: Context, style: Int = R.style.DefaultCardTheme
     }
 
     override fun onCreateView(): ImageCardView {
-        return ImageCardView(context)
+        return ImageCardView(context).apply {
+            background = context.getDrawable(R.drawable.tv_card_background)
+            clipToOutline = true
+        }
     }
 
     private fun setSelected(imageCardView: ImageCardView, selected: Boolean) {
