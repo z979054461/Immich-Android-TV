@@ -2,7 +2,6 @@ package nl.giejay.android.tv.immich.shared.fragment
 
 import android.graphics.drawable.Drawable
 import android.os.Bundle
-import android.util.DisplayMetrics
 import android.view.KeyEvent
 import android.view.View
 import android.widget.Toast
@@ -18,7 +17,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.fragment.findNavController
 import arrow.core.Either
 import com.bumptech.glide.Glide
-import com.bumptech.glide.request.target.SimpleTarget
+import com.bumptech.glide.request.target.CustomTarget
 import com.bumptech.glide.request.transition.Transition
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +44,6 @@ abstract class VerticalCardGridFragment<ITEM> : GridFragment() {
     protected var assets: List<ITEM> = emptyList()
     protected val startPage = 1
 
-    private lateinit var mMetrics: DisplayMetrics
     private var mBackgroundManager: BackgroundManager? = null
 
     protected lateinit var apiClient: ApiClient
@@ -243,8 +241,6 @@ abstract class VerticalCardGridFragment<ITEM> : GridFragment() {
         if (!mBackgroundManager!!.isAttached) {
             mBackgroundManager!!.attach(requireActivity().window)
         }
-        mMetrics = DisplayMetrics()
-        requireActivity().windowManager.defaultDisplay.getMetrics(mMetrics)
     }
 
     override fun onPause() {
@@ -303,20 +299,31 @@ abstract class VerticalCardGridFragment<ITEM> : GridFragment() {
             Timber.i("Could not load background because background url is null")
             return
         }
-        val width: Int = mMetrics.widthPixels
-        val height: Int = mMetrics.heightPixels
+        val metrics = resources.displayMetrics
+        val width = metrics.widthPixels
+        val height = metrics.heightPixels
         try {
             Glide.with(requireActivity())
                 .load(backgroundUrl)
                 .centerCrop()
-                .into(object : SimpleTarget<Drawable?>(width, height) {
+                .into(object : CustomTarget<Drawable>(width, height) {
+                    private var displayed: Drawable? = null
+
+                    override fun onLoadCleared(placeholder: Drawable?) {
+                        if (displayed != null && mBackgroundManager?.drawable === displayed) {
+                            mBackgroundManager?.drawable = null
+                        }
+                        displayed = null
+                    }
+
                     override fun onResourceReady(
                         resource: Drawable,
-                        transition: Transition<in Drawable?>?
+                        transition: Transition<in Drawable>?
                     ) {
                         // Fragment may already be gone (e.g. user switched to Timeline).
                         if (!isAdded || !isResumed) return
                         try {
+                            displayed = resource
                             mBackgroundManager?.drawable = resource
                         } catch (e: Exception) {
                             Timber.e(e, "Could not set background")

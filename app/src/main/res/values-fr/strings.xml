@@ -40,7 +40,7 @@
     <string name="default_home_screen_channel_description">Un exemple de chaîne d’écran d’accueil par défaut</string>
 
     <!-- Content types -->
-    <string name="content_type_season_episode">Saison %s Épisode %s</string>
+    <string name="content_type_season_episode">Saison %1$s Épisode %2$s</string>
     <string name="content_type_movie">Film</string>
     <string name="content_type_clip">Clip</string>
 
@@ -68,6 +68,7 @@
     <string name="yesterday">Hier</string>
     <plurals name="years_ago">
         <item quantity="one">Il y a %d an</item>
+        <item quantity="many">Il y a %d ans</item>
         <item quantity="other">Il y a %d ans</item>
     </plurals>
     <string name="server">Serveur</string>

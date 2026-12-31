@@ -86,7 +86,12 @@ public final class PrivateThumbnailCache {
     // Deterministic race/failure injection in package tests. No production logging.
     enum Stage { BEFORE_READ, AFTER_DECRYPT, NETWORK_CHUNK, AFTER_BODY, TEMP_OPEN,
         BEFORE_COMMIT, AFTER_COMMIT, BEFORE_DELIVERY }
-    interface Hooks { void at(Stage stage) throws IOException; }
+    interface Hooks {
+        void at(Stage stage) throws IOException;
+        default boolean atomicReplace(File source, File target) throws IOException {
+            return source.renameTo(target);
+        }
+    }
     private static final Hooks NO_HOOKS = stage -> {};
 
     public final class Session {
@@ -517,7 +522,7 @@ public final class PrivateThumbnailCache {
                     File target = entryFile(session, key, reservation.generation);
                     // renameTo is an atomic same-directory rename on Android/Linux.
                     // Do not delete the destination first or retry into another location.
-                    if (!reservation.temp.renameTo(target)) return null;
+                    if (!hooks.atomicReplace(reservation.temp, target)) return null;
                     removeRejections(target, iv);
                     reservation.temp = null;
                     reservations.remove(reservation);

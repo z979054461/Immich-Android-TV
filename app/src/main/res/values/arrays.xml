@@ -18,7 +18,7 @@
         <item>@string/interval_5_minutes</item>
         <item>@string/interval_10_minutes</item>
     </array>
-    <string-array name="interval_values">
+    <string-array name="interval_values" translatable="false">
         <item>1</item>
         <item>2</item>
         <item>3</item>
@@ -46,7 +46,7 @@
         <item>LEFT</item>
         <item>RIGHT</item>
     </array>
-    <string-array name="animation_speed_ms">
+    <string-array name="animation_speed_ms" translatable="false">
         <item>0</item>
         <item>100</item>
         <item>200</item>
@@ -77,7 +77,7 @@
         <item>@string/order_least_updated</item>
     </string-array>
 
-    <string-array name="albums_order_keys">
+    <string-array name="albums_order_keys" translatable="false">
         <item>LAST_UPDATED</item>
         <item>ALPHABETICALLY_A_Z</item>
         <item>ALPHABETICALLY_Z_A</item>
@@ -97,13 +97,13 @@
         <item>@string/content_type_video</item>
     </string-array>
 
-    <string-array name="content_type_keys">
+    <string-array name="content_type_keys" translatable="false">
         <item>ALL</item>
         <item>IMAGE</item>
         <item>VIDEO</item>
     </string-array>
 
-    <string-array name="photos_order_keys">
+    <string-array name="photos_order_keys" translatable="false">
         <item>NEWEST_OLDEST</item>
         <item>OLDEST_NEWEST</item>
         <item>ALPHABETICALLY_A_Z</item>
@@ -115,12 +115,12 @@
         <item>@string/order_oldest_newest</item>
     </string-array>
 
-    <string-array name="all_assets_order_keys">
+    <string-array name="all_assets_order_keys" translatable="false">
         <item>NEWEST_OLDEST</item>
         <item>OLDEST_NEWEST</item>
     </string-array>
 
-    <string-array name="screensaver_type_keys">
+    <string-array name="screensaver_type_keys" translatable="false">
         <item>ALBUMS</item>
         <item>RANDOM</item>
         <item>RECENT</item>
@@ -134,7 +134,7 @@
         <item>@string/seasonal</item>
     </string-array>
 
-    <string-array name="recent_assets_months_back">
+    <string-array name="recent_assets_months_back" translatable="false">
         <item>1</item>
         <item>2</item>
         <item>3</item>
@@ -149,7 +149,7 @@
         <item>12</item>
     </string-array>
 
-    <string-array name="similar_assets_period_days">
+    <string-array name="similar_assets_period_days" translatable="false">
         <item>1</item>
         <item>3</item>
         <item>5</item>
@@ -162,7 +162,7 @@
         <item>90</item>
     </string-array>
 
-    <string-array name="similar_assets_years_back">
+    <string-array name="similar_assets_years_back" translatable="false">
         <item>1</item>
         <item>2</item>
         <item>3</item>

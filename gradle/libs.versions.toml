@@ -1,17 +1,14 @@
 [versions]
-agp = "9.2.1"
+agp = "9.3.3"
 appcompat = "1.7.1"
 arrow-core = "2.2.3"
 constraintlayout = "2.2.1"
-espresso-core = "3.7.0"
 core-ktx = "1.19.0"
-core-testing = "1.1.1"
 desugar_jdk_libs = "2.1.5"
 diffplug-spotless = "8.8.0"
 fragment = "1.8.9"
 glide = "5.0.9"
 google-devtools-ksp = "2.3.10"
-gradle = "9.2.1"
 gson = "2.14.0"
 junit = "4.13.2"
 junit-version = "1.3.0"
@@ -21,7 +18,6 @@ leanback = "1.2.0"
 lifecycle-extensions1 = "2.2.0"
 media3-exoplayer = "1.10.1"
 mockito-core = "5.23.0"
-mockito-inline = "5.2.0"
 mockito-kotlin = "6.3.0"
 navigation = "2.9.8"
 navigation-safeargs-kotlin = "2.9.8"
@@ -41,7 +37,6 @@ androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version
 androidx-constraintlayout = { module = "androidx.constraintlayout:constraintlayout", version.ref = "constraintlayout" }
 androidx-core = { group = "androidx.test", name = "core", version.ref = "test" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "core-ktx" }
-androidx-espresso-core = { module = "androidx.test.espresso:espresso-core", version.ref = "espresso-core" }
 androidx-fragment-ktx = { group = "androidx.fragment", name = "fragment-ktx", version.ref = "fragment" }
 androidx-fragment-testing = { group = "androidx.fragment", name = "fragment-testing", version.ref = "fragment" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junit-version" }
@@ -59,10 +54,9 @@ androidx-runner = { group = "androidx.test", name = "runner", version.ref = "tes
 androidx-tvprovider = { group = "androidx.tvprovider", name = "tvprovider", version.ref = "tvprovider" }
 arrow-core = { group = "io.arrow-kt", name = "arrow-core", version.ref = "arrow-core" }
 converter-gson = { group = "com.squareup.retrofit2", name = "converter-gson", version.ref = "retrofit2" }
-core-testing = { group = "android.arch.core", name = "core-testing", version.ref = "core-testing" }
 desugar_jdk_libs = { group = "com.android.tools", name = "desugar_jdk_libs", version.ref = "desugar_jdk_libs" }
 glide = { group = "com.github.bumptech.glide", name = "glide", version.ref = "glide" }
-gradle = { group = "com.android.tools.build", name = "gradle", version.ref = "gradle" }
+gradle = { group = "com.android.tools.build", name = "gradle", version.ref = "agp" }
 gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 kotlin-gradle-plugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
@@ -70,7 +64,6 @@ kotlin-reflect = { group = "org.jetbrains.kotlin", name = "kotlin-reflect", vers
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "kotlinx-coroutines-test" }
 glide-ksp = { group = "com.github.bumptech.glide", name = "ksp", version.ref = "glide" }
 mockito-core = { group = "org.mockito", name = "mockito-core", version.ref = "mockito-core" }
-mockito-inline = { group = "org.mockito", name = "mockito-inline", version.ref = "mockito-inline" }
 mockito-kotlin = { group = "org.mockito.kotlin", name = "mockito-kotlin", version.ref = "mockito-kotlin" }
 nextlib-media3ext = { module = "io.github.anilbeesetti:nextlib-media3ext", version.ref = "nextlib-media3ext" }
 okhttp3-integration = { group = "com.github.bumptech.glide", name = "okhttp3-integration", version.ref = "glide" }

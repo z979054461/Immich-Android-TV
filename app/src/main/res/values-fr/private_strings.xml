@@ -7,6 +7,6 @@
     <string name="private_save_failed">Impossible d’enregistrer la connexion de façon sécurisée. Réessayez.</string>
     <string name="private_disconnect">Déconnecter et supprimer la connexion enregistrée</string>
     <string name="enrollment_server_settings">Paramètres du serveur</string>
-    <string name="enrollment_server_help">Définissez l’adresse par défaut pour les nouveaux utilisateurs. Les utilisateurs existants restent sur leur serveur.</string>
+    <string name="enrollment_server_help">Définissez l’adresse par défaut pour les nouveaux utilisateurs. Les utilisateurs existants conservent leur serveur.</string>
     <string name="enrollment_server_current">Serveur : %1$s</string>
 </resources>

@@ -4,18 +4,17 @@ apply plugin: 'com.android.library'
 apply plugin: 'com.google.devtools.ksp'
 
 android {
-    compileSdk 37
+    compileSdk = 37
 
     defaultConfig {
-        minSdkVersion 24
-        targetSdkVersion 37
+        minSdk = 24
 
-        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled = false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
@@ -30,7 +29,7 @@ android {
         // See more at https://developer.android.com/topic/libraries/view-binding
         viewBinding = true
     }
-    namespace 'com.zeuskartik.mediaslider'
+    namespace = 'com.zeuskartik.mediaslider'
 }
 
 kotlin {
@@ -48,7 +47,6 @@ dependencies {
     implementation libs.androidx.core.ktx
     testImplementation libs.junit
     androidTestImplementation libs.androidx.runner
-    androidTestImplementation libs.androidx.espresso.core
     implementation libs.glide
     ksp libs.glide.ksp
     implementation libs.androidx.media3.exoplayer

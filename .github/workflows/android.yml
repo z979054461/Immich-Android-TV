@@ -1,89 +1,146 @@
-name: Immich TV 10402 unsigned QA
+name: Android checks
+
 on:
+  pull_request:
   push:
-    branches: ['qa/immich-tv-10402-unsigned']
+    branches: ['**']
+  workflow_call:
+    inputs:
+      for_release:
+        type: boolean
+        default: false
+    outputs:
+      tag:
+        value: ${{ jobs.build.outputs.tag }}
+      stem:
+        value: ${{ jobs.build.outputs.stem }}
+
 permissions:
   contents: read
+
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    concurrency:
+      group: android-checks-${{ github.event_name }}-${{ github.ref }}-${{ inputs.for_release && github.run_id || 'ci' }}
+      cancel-in-progress: ${{ !inputs.for_release }}
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      stem: ${{ steps.version.outputs.stem }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - name: Check translations, scripts and runtime privacy
+        run: |
+          python3 -W error -m unittest discover -s scripts
+          python3 scripts/check_translations.py
+          python3 scripts/check_private_runtime.py
+      - name: Check workflows and shell snippets
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -fsSL --retry 3 --max-time 90 -o "$archive" \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum --check --strict
+          tar -xf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint"
+      - id: version
+        name: Check version against the in-app updater and Git tag
+        run: |
+          python3 scripts/app_version.py --github-output "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$(./get-version.sh)" ]]; then
+            echo "::error::Tag must match v<versionName>"
+            exit 1
+          fi
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: '21'
-      - name: Prepare verified Gradle 9.6.1
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          grep -q 'gradle-9.6.1-all.zip' gradle/wrapper/gradle-wrapper.properties
-          GRADLE_DIST="$RUNNER_TEMP/gradle-dist"
-          mkdir -p "$GRADLE_DIST"
-          gh release download v9.6.1 --repo gradle/gradle-distributions --pattern gradle-9.6.1-bin.zip --dir "$GRADLE_DIST"
-          printf '%s  %s\n' '9c0f7faeeb306cb14e4279a3e084ca6b596894089a0638e68a07c945a32c9e14' "$GRADLE_DIST/gradle-9.6.1-bin.zip" | sha256sum --check --strict
-          unzip -q "$GRADLE_DIST/gradle-9.6.1-bin.zip" -d "$GRADLE_DIST"
-          echo "$GRADLE_DIST/gradle-9.6.1/bin" >> "$GITHUB_PATH"
-      - name: Prepare verified Kotlin compiler mirror
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          KOTLIN_MIRROR="$RUNNER_TEMP/kotlin-mirror/org/jetbrains/kotlin/kotlin-compiler-embeddable/2.4.0"
-          mkdir -p "$KOTLIN_MIRROR"
-          gh release download v2.4.0 --repo JetBrains/kotlin --pattern kotlin-compiler-embeddable-2.4.0.jar --dir "$KOTLIN_MIRROR"
-          printf '%s  %s\n' 'c2b25e8c1c93ec416ba4327f5e31eaec0f0c8847241b9353e294b8db9dce564f' "$KOTLIN_MIRROR/kotlin-compiler-embeddable-2.4.0.jar" | sha256sum --check --strict
-          curl --fail --location --retry 3 --output "$KOTLIN_MIRROR/kotlin-compiler-embeddable-2.4.0.pom" 'https://repo.maven.apache.org/maven2/org/jetbrains/kotlin/kotlin-compiler-embeddable/2.4.0/kotlin-compiler-embeddable-2.4.0.pom'
-          cat > "$RUNNER_TEMP/kotlin-mirror.init.gradle" <<'GRADLE'
-          allprojects {
-              repositories {
-                  exclusiveContent {
-                      forRepository {
-                          maven { url = uri(System.getenv('RUNNER_TEMP') + '/kotlin-mirror') }
-                      }
-                      filter { includeModule('org.jetbrains.kotlin', 'kotlin-compiler-embeddable') }
-                  }
-              }
-          }
-          GRADLE
-      - uses: android-actions/setup-android@v3
+          cache-jdk: true
+          cache-read-only: ${{ github.event_name == 'pull_request' || inputs.for_release == true }}
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          packages: platform-tools
-          accept-android-sdk-licenses: false
-      - name: Privacy regression audit
+          cache-provider: basic
+          validate-wrappers: true
+          cache-read-only: ${{ github.event_name == 'pull_request' || inputs.for_release || github.ref_name != github.event.repository.default_branch }}
+      - id: sdk
+        name: Reuse hosted Android SDK components
         run: |
-          python3 scripts/check_private_runtime.py
-          python3 scripts/test_check_private_apk.py
-          python3 scripts/test_check_apksig_dex.py
-      - name: Prepare pinned public APK verification fixture
-        shell: bash
+          echo "home=$ANDROID_HOME" >> "$GITHUB_OUTPUT"
+          if [[ ! -s "$ANDROID_HOME/platforms/android-37.0/android.jar" ]]; then
+            echo "missing=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: steps.sdk.outputs.missing == 'true'
+        with:
+          path: ${{ steps.sdk.outputs.home }}/platforms/android-37.0
+          key: sdk-${{ runner.os }}-${{ runner.arch }}-android-37.0-r2
+      - name: Install only missing SDK packages
+        run: |
+          packages=()
+          [[ -s "$ANDROID_HOME/platforms/android-37.0/android.jar" ]] || packages+=("platforms;android-37.0")
+          [[ -x "$ANDROID_HOME/build-tools/36.0.0/apksigner" ]] || packages+=("build-tools;36.0.0")
+          if (( ${#packages[@]} )); then
+            sdkmanager --install "${packages[@]}"
+          fi
+          test -s "$ANDROID_HOME/platforms/android-37.0/android.jar"
+          test -x "$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          if ! command -v apkanalyzer; then
+            echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          fi
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.m2/repository/org/robolectric/android-all-instrumented
+            ~/.cache/immich-tv-tests
+          key: android-tests-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml', '**/UpdateSignedApkTest.kt', '**/robolectric.properties') }}
+      - name: Verify fixed public APK fixture
+        run: |
+          dir="$HOME/.cache/immich-tv-tests"
+          mkdir -p "$dir"
+          fixture="$dir/ImmichTV-Private-1.1.1.apk"
+          if [[ ! -s "$fixture" ]]; then
+            curl --proto '=https' --proto-redir '=https' -fsSL --retry 3 --max-time 180 \
+              'https://github.com/z979054461/Immich-Android-TV/releases/download/v1.1.1-private/ImmichTV-Private-1.1.1.apk' \
+              -o "$fixture"
+          fi
+          echo "21153d9c46bf7865f3337af7e74a067f0b5bd7ff462ec53e1e693894d88630a3  $fixture" | sha256sum --check --strict
+          echo "IMMICH_UPDATE_TEST_APK=$fixture" >> "$GITHUB_ENV"
+      - name: Lint, unit tests, installable Debug and optimized unsigned Release
+        run: ./gradlew --build-cache --max-workers=2 lint test assembleDebug :app:assembleRelease
+      - name: Verify Debug signature and audit the actual Release APK
+        env:
+          STEM: ${{ steps.version.outputs.stem }}
+          FOR_RELEASE: ${{ inputs.for_release }}
         run: |
           set -euo pipefail
-          FIXTURE="$RUNNER_TEMP/immich-updater-fixture-1.1.1.apk"
-          curl --proto '=https' --proto-redir '=https' --tlsv1.2 --fail --silent --show-error --location --max-time 120 \
-            'https://github.com/z979054461/Immich-Android-TV/releases/download/v1.1.1-private/ImmichTV-Private-1.1.1.apk' \
-            -o "$FIXTURE"
-          printf '%s  %s\n' '21153d9c46bf7865f3337af7e74a067f0b5bd7ff462ec53e1e693894d88630a3' "$FIXTURE" | sha256sum -c -
-          printf 'IMMICH_UPDATE_TEST_APK=%s\n' "$FIXTURE" >> "$GITHUB_ENV"
-      - name: Unit tests, lint, and unsigned release
-        run: gradle --init-script "$RUNNER_TEMP/kotlin-mirror.init.gradle" :app:testDebugUnitTest :mediaslider:mediaslider:testDebugUnitTest :app:lintDebug :app:assembleRelease
-      - name: Inspect release APK and merged manifest
-        shell: bash
-        run: |
-          set -euo pipefail
-          APK=$(find app/build/outputs/apk/release -maxdepth 1 -name '*.apk' -print -quit)
-          MANIFEST=$(find app/build/intermediates/merged_manifests/release -name AndroidManifest.xml -print -quit)
-          [[ -n "$APK" && -n "$MANIFEST" ]]
-          APKANALYZER=$(command -v apkanalyzer || find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer -executable | sort -V | tail -1)
-          [[ -n "$APKANALYZER" && -x "$APKANALYZER" ]]
-          APK_MANIFEST=$(mktemp "$RUNNER_TEMP/immich-apk-manifest.XXXXXX.xml")
-          trap 'rm -f "$APK_MANIFEST"' EXIT
-          "$APKANALYZER" manifest print "$APK" > "$APK_MANIFEST"
-          test -s "$APK_MANIFEST"
-          python3 scripts/check_private_apk.py "$APK" --apk-manifest "$APK_MANIFEST" --merged-manifest "$MANIFEST"
+          debug="app/build/outputs/apk/debug/$STEM-debug.apk"
+          release="app/build/outputs/apk/release/$STEM-release-unsigned.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose "$debug"
+          apkanalyzer manifest print "$release" > "$RUNNER_TEMP/manifest.xml"
+          python3 scripts/check_private_apk.py "$release" --apk-manifest "$RUNNER_TEMP/manifest.xml" \
+            --merged-manifest app/build/intermediates/merged_manifests/release/processReleaseManifest/AndroidManifest.xml
+          mkdir candidates
+          cp "$debug" candidates/
+          if [[ "$FOR_RELEASE" == true ]]; then
+            cp "$release" candidates/
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ inputs.for_release && 'release-candidates' || format('{0}-debug', steps.version.outputs.stem) }}
+          path: candidates/*.apk
+          if-no-files-found: error
+          retention-days: ${{ inputs.for_release && 1 || 14 }}
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-reports
+          path: |
+            app/build/reports/
+            app/build/test-results/
+            mediaslider/mediaslider/build/reports/
+          if-no-files-found: ignore
+          retention-days: 7

@@ -1,7 +1,7 @@
 package nl.giejay.android.tv.immich.settings
 
-import android.app.Activity
 import android.app.AlertDialog
+import android.content.Context
 import nl.giejay.android.tv.immich.MainActivity
 import androidx.leanback.app.RowsSupportFragment
 import androidx.leanback.widget.ArrayObjectAdapter
@@ -35,8 +35,8 @@ class SettingsFragment : RowsSupportFragment() {
         adapter = mRowsAdapter
     }
 
-    override fun onAttach(activity: Activity) {
-        super.onAttach(activity)
+    override fun onAttach(context: Context) {
+        super.onAttach(context)
         loadData()
     }
 

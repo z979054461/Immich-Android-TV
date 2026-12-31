@@ -8,6 +8,7 @@ import android.widget.AdapterView
 import android.widget.ImageButton
 import android.widget.ListView
 import android.widget.Toast
+import androidx.core.os.BundleCompat
 import androidx.fragment.app.Fragment
 import androidx.navigation.NavController.OnDestinationChangedListener
 import androidx.navigation.fragment.findNavController
@@ -33,7 +34,9 @@ class MetaDataCustomizerFragment : Fragment() {
         savedInstanceState: Bundle?
     ): View? {
         val view = inflater.inflate(R.layout.fragment_metadata, container, false)
-        this.metaDataScreen = requireArguments().getSerializable("screen") as MetaDataScreen
+        this.metaDataScreen = requireNotNull(
+            BundleCompat.getSerializable(requireArguments(), "screen", MetaDataScreen::class.java)
+        )
         this.listener = OnDestinationChangedListener { _, destination, _ ->
             if (destination.id == R.id.settings_dialog_fragment) {
                 // when going back from meta data item dialog
